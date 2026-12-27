@@ -1,0 +1,132 @@
+{
+  "meta": {
+    "name": "Forge",
+    "direction": "Caderno de Instrumentação (Material 3 Expressive contido)",
+    "platform": "Android",
+    "symbol": "Calibrador",
+    "palette": "Cobalto de Instrumento (Cobalto restrito a no máximo 1 ação preenchida por tela)",
+    "wcag": "WCAG 2.2 AA"
+  },
+  "color": {
+    "rules": {
+      "primary": "Cobalto restrito a no máximo UMA ação principal preenchida por tela e ao estado ativo; demais ações usam contorno ou texto.",
+      "secondary": "Verde-mineral para metas cumpridas, aderência e confirmação de execução (sempre acompanhado de ícone/rótulo).",
+      "tertiary": "Ocre-latão para marcos, recordes pessoais (PRs), progressões e referências de instrumento.",
+      "noColorOnly": "Nunca usar cor como único sinalizador; parear sempre com rótulo textual, símbolo ou variação espacial."
+    },
+    "dark": {
+      "surface": "#14171A",
+      "surfaceContainerLowest": "#0F1214",
+      "surfaceContainerLow": "#1A1E22",
+      "surfaceContainer": "#1F2429",
+      "surfaceContainerHigh": "#272D33",
+      "surfaceContainerHighest": "#2F363E",
+      "onSurface": "#E6EAEF",
+      "onSurfaceVariant": "#A8B2BD",
+      "primary": "#6BA4E8",
+      "onPrimary": "#0C1B2E",
+      "primaryContainer": "#1D3B61",
+      "onPrimaryContainer": "#D6E7FF",
+      "secondary": "#66B89A",
+      "onSecondary": "#0A241B",
+      "secondaryContainer": "#193D30",
+      "onSecondaryContainer": "#C7EFE0",
+      "tertiary": "#D4A955",
+      "onTertiary": "#261A04",
+      "tertiaryContainer": "#473510",
+      "onTertiaryContainer": "#F7E3B5",
+      "error": "#EA7D7D",
+      "onError": "#2E0B0B",
+      "errorContainer": "#541B1B",
+      "onErrorContainer": "#FCDADA",
+      "outline": "#636E7B",
+      "outlineVariant": "#303740"
+    },
+    "light": {
+      "surface": "#F1F2EE",
+      "surfaceContainerLowest": "#F7F8F5",
+      "surfaceContainerLow": "#E9EBE5",
+      "surfaceContainer": "#E1E4DD",
+      "surfaceContainerHigh": "#D8DCD4",
+      "surfaceContainerHighest": "#CFD4CB",
+      "onSurface": "#161A1D",
+      "onSurfaceVariant": "#49525B",
+      "primary": "#1F5696",
+      "onPrimary": "#F7FAFD",
+      "primaryContainer": "#D3E4F8",
+      "onPrimaryContainer": "#0F2D52",
+      "secondary": "#1D664E",
+      "onSecondary": "#F5FBF8",
+      "secondaryContainer": "#CBEADF",
+      "onSecondaryContainer": "#0C3326",
+      "tertiary": "#78520E",
+      "onTertiary": "#FCF8F0",
+      "tertiaryContainer": "#F2E0B8",
+      "onTertiaryContainer": "#382403",
+      "error": "#B02525",
+      "onError": "#FDF5F5",
+      "errorContainer": "#F8D7D7",
+      "onErrorContainer": "#540E0E",
+      "outline": "#646D76",
+      "outlineVariant": "#BFC5BC"
+    }
+  },
+  "typography": {
+    "decimalSeparator": ",",
+    "uiFamily": {
+      "name": "Instrument Sans",
+      "license": "SIL OFL 1.1",
+      "weights": [400, 500, 600, 700],
+      "usage": "Toda a interface e todas as palavras, inclusive em linhas mistas com números."
+    },
+    "numericFamily": {
+      "name": "IBM Plex Mono",
+      "license": "SIL OFL 1.1",
+      "weights": [400, 600],
+      "usage": "Exclusivamente números e unidades de registro (carga, repetições, tempo, ritmo e macros), usando vírgula decimal."
+    },
+    "scaleSp": {
+      "displayLarge": { "font": "IBM Plex Mono", "sizeSp": 36, "lineHeightSp": 42, "weight": 600 },
+      "headlineMedium": { "font": "Instrument Sans", "sizeSp": 24, "lineHeightSp": 30, "weight": 600 },
+      "titleMedium": { "font": "Instrument Sans", "sizeSp": 18, "lineHeightSp": 24, "weight": 600 },
+      "bodyLarge": { "font": "Instrument Sans", "sizeSp": 16, "lineHeightSp": 24, "weight": 400 },
+      "bodyMedium": { "font": "Instrument Sans", "sizeSp": 14, "lineHeightSp": 21, "weight": 400 },
+      "labelLarge": { "font": "Instrument Sans", "sizeSp": 14, "lineHeightSp": 20, "weight": 600 },
+      "labelSmall": { "font": "Instrument Sans", "sizeSp": 11, "lineHeightSp": 16, "weight": 500 },
+      "monoRecordLarge": { "font": "IBM Plex Mono", "sizeSp": 28, "lineHeightSp": 34, "weight": 600 },
+      "monoRecordMedium": { "font": "IBM Plex Mono", "sizeSp": 18, "lineHeightSp": 24, "weight": 600 },
+      "monoRecordSmall": { "font": "IBM Plex Mono", "sizeSp": 13, "lineHeightSp": 18, "weight": 400 }
+    }
+  },
+  "interactionRules": {
+    "singleCobaltCtaPerScreen": true,
+    "todayDietStrip": "Fixa no topo com consumido/meta, saldo explícito ('Faltam 12 g de proteína'), barras de progresso e estado de meta excedida com sinal redundante (ícone + texto + marcador na barra).",
+    "setLogging": "Sem tabela estilo Strong/Hevy: comparação em régua graduada contra sessão anterior, ajustes de carga e repetições com alvos de 56dp, faixa com opção 'Desfazer' (48dp) e confirmação em botão largo fixo na zona inferior (56dp) com o resumo da série.",
+    "running": "Registro manual pós-treino (sem GPS nem cronômetro ao vivo); ritmo no formato 'mm:ss /km' com quebra proibida entre valor e unidade."
+  },
+  "layoutAndSpacing": {
+    "baseUnitDp": 4,
+    "gridGapDp": 8,
+    "screenPaddingHorizontalDp": 16,
+    "cardPaddingDp": 16,
+    "touchTargetMinGeneralDp": 48,
+    "touchTargetMinWorkoutActionDp": 56,
+    "touchTargetSpacingMinDp": 8
+  },
+  "shape": {
+    "smallDp": 8,
+    "mediumDp": 12,
+    "largeDp": 16,
+    "extraLargeDp": 24,
+    "full": "9999dp"
+  },
+  "motion": {
+    "loggingScheme": "M3 Standard Spring (damping=1.0, stiffness=high, sem overshoot)",
+    "heroScheme": "M3 Expressive Spring (damping=0.82, stiffness=medium, limitado à conclusão de treino/PR)"
+  },
+  "icons": {
+    "library": "Material Symbols",
+    "license": "Apache License 2.0",
+    "style": "Outlined / Sharp (peso 400, preenchimento apenas quando ativo)"
+  }
+}

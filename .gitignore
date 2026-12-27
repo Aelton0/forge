@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+*.tsbuildinfo
+forge-backup-*.txt
+forge-backup-*.json
+.DS_Store

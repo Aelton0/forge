@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" fill="none" aria-label="Forge Android Adaptive Icon Foreground (Calibrador)">
+  <!-- Zona segura Android Adaptive Icon: 66x66 central (21..87); símbolo ocupa 26..82 -->
+  <g transform="translate(26, 26) scale(0.875)" color="#E6EAEF">
+    <rect x="29.5" y="10" width="5" height="44" fill="currentColor"/>
+    <path d="M10 14H20L26 32L20 50H10L17 32L10 14Z" fill="currentColor"/>
+    <path d="M54 14H44L38 32L44 50H54L47 32L54 14Z" fill="currentColor"/>
+  </g>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-label="Símbolo Fiel">
+  <!-- 4 hastes de progressão cortadas por linha de aferição (espaço negativo em y=32..36) -->
+  <!-- Haste 1 (base) -->
+  <rect x="10" y="36" width="8" height="20" fill="currentColor"/>
+  <!-- Haste 2 -->
+  <rect x="22" y="24" width="8" height="8" fill="currentColor"/>
+  <rect x="22" y="36" width="8" height="20" fill="currentColor"/>
+  <!-- Haste 3 -->
+  <rect x="34" y="16" width="8" height="16" fill="currentColor"/>
+  <rect x="34" y="36" width="8" height="20" fill="currentColor"/>
+  <!-- Haste 4 (topo) -->
+  <rect x="46" y="8" width="8" height="24" fill="currentColor"/>
+  <rect x="46" y="36" width="8" height="20" fill="currentColor"/>
+  <!-- Marca terminal de cota no alinhamento superior -->
+  <rect x="10" y="8" width="20" height="4" fill="currentColor"/>
+</svg>
