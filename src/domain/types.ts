@@ -1,0 +1,89 @@
+import type { ThemeMode } from '../theme';
+
+export type Modality = 'strength' | 'calisthenics' | 'running';
+
+export interface Exercise {
+  id?: number;
+  name: string;
+  modality: Modality;
+  defaultLoadStepKg: number;
+  defaultRestSec: number;
+  archived: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkoutItem {
+  exerciseId: number;
+  targetSets: number;
+  targetReps?: number;
+  restSec?: number;
+}
+
+export interface WorkoutTemplate {
+  id?: number;
+  name: string;
+  modality: Modality;
+  items: WorkoutItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Session {
+  id?: number;
+  templateId?: number;
+  name: string;
+  modality: Modality;
+  status: 'in_progress' | 'completed';
+  startedAt: string;
+  finishedAt?: string;
+  activeExerciseIndex: number;
+  draftLoadKg?: number;
+  draftReps?: number;
+  restEndsAt?: number;
+  restDurationSec?: number;
+}
+
+export interface SetLog {
+  id?: number;
+  sessionId: number;
+  exerciseId: number;
+  setIndex: number;
+  modality: 'strength' | 'calisthenics';
+  loadKg?: number;
+  reps?: number;
+  holdSec?: number;
+  progression?: string;
+  completedAt: string;
+  undoneAt?: string;
+}
+
+export interface AppMeta {
+  id: 'default';
+  theme: ThemeMode;
+  wakeLockEnabled: boolean;
+  lastBackupAt?: string;
+  sessionsSinceLastBackup: number;
+  storagePersisted?: boolean;
+}
+
+// Tabelas reservadas para v2+ (sem alterar tabelas da v1)
+export interface RunLog {
+  id?: number;
+  sessionId: number;
+  distanceKm: number;
+  durationSec: number;
+  paceSecPerKm: number;
+  completedAt: string;
+}
+
+export interface NutritionLog {
+  id?: number;
+  date: string;
+  mealLabel: string;
+  kcal: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  createdAt: string;
+}
