@@ -1,33 +1,93 @@
 @import "tailwindcss";
 
-@layer base {
-  html,
-  body {
-    background-color: #0b0d10;
-    color: #f4f4f5;
-    overscroll-behavior-y: contain;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  input[type='number']::-webkit-inner-spin-button,
-  input[type='number']::-webkit-outer-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
-  }
-
-  input[type='number'] {
-    -moz-appearance: textfield;
-  }
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/InstrumentSans-Variable.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
 }
 
-.tabular-nums {
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/IBMPlexMono-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/IBMPlexMono-SemiBold.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --surface: #14171A;
+  --surface-low: #1A1E22;
+  --surface-card: #1F2429;
+  --surface-high: #272D33;
+  --on-surface: #E6EAEF;
+  --on-surface-var: #A8B2BD;
+  --primary: #6BA4E8;
+  --on-primary: #0C1B2E;
+  --primary-container: #1D3B61;
+  --on-primary-container: #D6E7FF;
+  --secondary: #66B89A;
+  --on-secondary: #0A241B;
+  --tertiary: #D4A955;
+  --on-tertiary: #261A04;
+  --tertiary-container: #473510;
+  --on-tertiary-container: #F7E3B5;
+  --error: #EA7D7D;
+  --outline: #636E7B;
+  --outline-var: #303740;
+}
+
+[data-theme='light'] {
+  --surface: #F1F2EE;
+  --surface-low: #E9EBE5;
+  --surface-card: #E1E4DD;
+  --surface-high: #D8DCD4;
+  --on-surface: #161A1D;
+  --on-surface-var: #49525B;
+  --primary: #1F5696;
+  --on-primary: #F7FAFD;
+  --primary-container: #D3E4F8;
+  --on-primary-container: #0F2D52;
+  --secondary: #1D664E;
+  --on-secondary: #F5FBF8;
+  --tertiary: #78520E;
+  --on-tertiary: #FCF8F0;
+  --tertiary-container: #F2E0B8;
+  --on-tertiary-container: #382403;
+  --error: #B02525;
+  --outline: #646D76;
+  --outline-var: #BFC5BC;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--surface);
+  color: var(--on-surface);
+  font-family: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.num {
+  font-family: 'IBM Plex Mono', monospace;
   font-variant-numeric: tabular-nums;
 }
 
-.pb-safe {
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
-}
-
-.pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+.nowrap {
+  white-space: nowrap;
 }
