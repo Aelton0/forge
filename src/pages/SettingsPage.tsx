@@ -9,6 +9,7 @@ import {
   db,
   requestPersistentStorage,
   saveThemePreference,
+  saveWakeLockPreference,
 } from '../db/database';
 import type { ThemeMode } from '../theme';
 
@@ -95,6 +96,47 @@ export function SettingsPage() {
           style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
         >
           Solicitar armazenamento persistente
+        </button>
+      </section>
+
+      <section
+        className="rounded-2xl border p-4"
+        style={{
+          backgroundColor: 'var(--surface-card)',
+          borderColor: 'var(--outline-var)',
+        }}
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Tela ativa no treino</h2>
+          <span
+            className="rounded-md px-2.5 py-1 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--surface-high)',
+              color: appMeta?.wakeLockEnabled ? 'var(--secondary)' : 'var(--on-surface-var)',
+            }}
+          >
+            {appMeta?.wakeLockEnabled ? 'Ativo' : 'Desligado'}
+          </span>
+        </div>
+        <p className="mb-3 text-sm" style={{ color: 'var(--on-surface-var)' }}>
+          Mantém a tela acesa durante o treino (Wake Lock) e readquire ao voltar para o app.
+        </p>
+        <button
+          type="button"
+          aria-pressed={Boolean(appMeta?.wakeLockEnabled)}
+          onClick={() => void saveWakeLockPreference(!appMeta?.wakeLockEnabled)}
+          className="min-h-[48px] w-full rounded-xl border px-4 text-sm font-semibold"
+          style={{
+            backgroundColor: appMeta?.wakeLockEnabled
+              ? 'var(--primary-container)'
+              : 'transparent',
+            borderColor: appMeta?.wakeLockEnabled ? 'var(--primary)' : 'var(--outline)',
+            color: appMeta?.wakeLockEnabled
+              ? 'var(--on-primary-container)'
+              : 'var(--on-surface)',
+          }}
+        >
+          {appMeta?.wakeLockEnabled ? 'Desativar tela ativa' : 'Manter tela acesa no treino'}
         </button>
       </section>
 

@@ -6,13 +6,21 @@ import {
   deleteWorkoutTemplate,
   updateWorkoutTemplate,
 } from '../db/database';
-import type { Exercise, WorkoutItem, WorkoutTemplate } from '../domain/types';
+import type { Exercise, Session, WorkoutItem, WorkoutTemplate } from '../domain/types';
 
 interface WorkoutsPageProps {
   onGoToExercises: () => void;
+  activeSession?: Session;
+  onStartWorkout: (tpl: WorkoutTemplate) => void;
+  onResumeSession: () => void;
 }
 
-export function WorkoutsPage({ onGoToExercises }: WorkoutsPageProps) {
+export function WorkoutsPage({
+  onGoToExercises,
+  activeSession,
+  onStartWorkout,
+  onResumeSession,
+}: WorkoutsPageProps) {
   const templates = useLiveQuery(
     () => db.workoutTemplates.toArray(),
     [],
@@ -306,6 +314,38 @@ export function WorkoutsPage({ onGoToExercises }: WorkoutsPageProps) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
+          {activeSession && (
+            <section
+              className="flex items-center justify-between gap-3 rounded-2xl border p-4"
+              style={{
+                backgroundColor: 'var(--tertiary-container)',
+                borderColor: 'var(--tertiary)',
+                color: 'var(--on-tertiary-container)',
+              }}
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold uppercase tracking-wide">
+                  Treino em andamento
+                </div>
+                <div className="truncate text-base font-semibold">
+                  {activeSession.name}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onResumeSession}
+                className="min-h-[48px] shrink-0 rounded-xl border px-4 text-sm font-semibold"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: 'var(--outline)',
+                  color: 'var(--on-surface)',
+                }}
+              >
+                Retomar
+              </button>
+            </section>
+          )}
+
           {templates.map((tpl) => {
             const totalSets = tpl.items.reduce((acc, item) => acc + item.targetSets, 0);
             return (
@@ -365,6 +405,19 @@ export function WorkoutsPage({ onGoToExercises }: WorkoutsPageProps) {
                         style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
                       >
                         Editar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(activeSession)}
+                        onClick={() => onStartWorkout(tpl)}
+                        className="min-h-[48px] rounded-xl border px-4 text-sm font-semibold disabled:opacity-50"
+                        style={{
+                          backgroundColor: 'var(--primary-container)',
+                          borderColor: 'var(--primary)',
+                          color: 'var(--on-primary-container)',
+                        }}
+                      >
+                        Iniciar
                       </button>
                     </>
                   )}

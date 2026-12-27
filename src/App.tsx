@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { db, getOrCreateAppMeta } from './db/database';
+import { db, getOrCreateAppMeta, startSessionFromTemplate } from './db/database';
+import type { WorkoutTemplate } from './domain/types';
+import { useWakeLock } from './hooks/useWakeLock';
+import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
 import { ExercisesPage } from './pages/ExercisesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutsPage } from './pages/WorkoutsPage';
@@ -15,12 +18,31 @@ type Tab = 'workouts' | 'exercises' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('workouts');
+  const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
+  const lastAutoOpenedSessionIdRef = useRef<number | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
 
   const appMeta = useLiveQuery(() => db.appMeta.get('default'), [], undefined);
+  const activeSession = useLiveQuery(
+    () => db.sessions.where('status').equals('in_progress').first(),
+    [],
+    undefined
+  );
   const activeTheme = appMeta?.theme ?? getInitialThemeMode();
+
+  useWakeLock(Boolean(appMeta?.wakeLockEnabled), Boolean(activeSession));
+
+  useEffect(() => {
+    if (activeSession?.id && lastAutoOpenedSessionIdRef.current !== activeSession.id) {
+      lastAutoOpenedSessionIdRef.current = activeSession.id;
+      setInWorkoutView(true);
+    } else if (!activeSession) {
+      lastAutoOpenedSessionIdRef.current = null;
+      setInWorkoutView(false);
+    }
+  }, [activeSession]);
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -49,6 +71,21 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  async function handleStartWorkout(tpl: WorkoutTemplate) {
+    const sessionId = await startSessionFromTemplate(tpl);
+    lastAutoOpenedSessionIdRef.current = sessionId;
+    setInWorkoutView(true);
+  }
+
+  if (activeSession && inWorkoutView) {
+    return (
+      <ActiveWorkoutPage
+        session={activeSession}
+        onExitView={() => setInWorkoutView(false)}
+      />
+    );
+  }
 
   return (
     <div
@@ -87,7 +124,7 @@ export default function App() {
           </span>
         </header>
 
-        {needRefresh && (
+        {needRefresh && !activeSession && (
           <div
             className="flex items-center justify-between gap-3 rounded-xl border p-3"
             style={{
@@ -119,7 +156,12 @@ export default function App() {
 
         <main className="flex-1">
           {tab === 'workouts' && (
-            <WorkoutsPage onGoToExercises={() => setTab('exercises')} />
+            <WorkoutsPage
+              onGoToExercises={() => setTab('exercises')}
+              activeSession={activeSession}
+              onStartWorkout={(tpl) => void handleStartWorkout(tpl)}
+              onResumeSession={() => setInWorkoutView(true)}
+            />
           )}
           {tab === 'exercises' && <ExercisesPage />}
           {tab === 'settings' && <SettingsPage />}
