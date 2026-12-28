@@ -6,6 +6,7 @@ import type { WorkoutTemplate } from './domain/types';
 import { useWakeLock } from './hooks/useWakeLock';
 import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
 import { ExercisesPage } from './pages/ExercisesPage';
+import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutsPage } from './pages/WorkoutsPage';
 import {
@@ -14,10 +15,11 @@ import {
   subscribeSystemTheme,
 } from './theme';
 
-type Tab = 'workouts' | 'exercises' | 'settings';
+type Tab = 'workouts' | 'exercises' | 'history' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('workouts');
+  const [historyExerciseId, setHistoryExerciseId] = useState<number | null>(null);
   const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
   const lastAutoOpenedSessionIdRef = useRef<number | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -163,7 +165,20 @@ export default function App() {
               onResumeSession={() => setInWorkoutView(true)}
             />
           )}
-          {tab === 'exercises' && <ExercisesPage />}
+          {tab === 'exercises' && (
+            <ExercisesPage
+              onOpenHistory={(exerciseId) => {
+                setHistoryExerciseId(exerciseId);
+                setTab('history');
+              }}
+            />
+          )}
+          {tab === 'history' && (
+            <HistoryPage
+              initialExerciseId={historyExerciseId}
+              onGoToExercises={() => setTab('exercises')}
+            />
+          )}
           {tab === 'settings' && <SettingsPage />}
         </main>
       </div>
@@ -176,11 +191,12 @@ export default function App() {
           borderColor: 'var(--outline-var)',
         }}
       >
-        <div className="mx-auto grid max-w-[420px] grid-cols-3 px-2 py-1.5">
+        <div className="mx-auto grid max-w-[420px] grid-cols-4 px-1 py-1.5">
           {(
             [
               ['workouts', 'Treinos'],
               ['exercises', 'Exercícios'],
+              ['history', 'Histórico'],
               ['settings', 'Ajustes'],
             ] as const
           ).map(([id, label]) => {
@@ -195,7 +211,7 @@ export default function App() {
                 style={{ color: active ? 'var(--on-surface)' : 'var(--on-surface-var)' }}
               >
                 <span
-                  className="rounded-full px-4 py-1.5"
+                  className="rounded-full px-2.5 py-1.5 whitespace-nowrap"
                   style={{
                     backgroundColor: active ? 'var(--surface-high)' : 'transparent',
                   }}

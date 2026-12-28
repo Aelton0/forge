@@ -16,7 +16,11 @@ import type { Exercise } from '../domain/types';
 const LOAD_STEP_PRESETS = [1, 1.25, 2, 2.5, 5];
 const REST_PRESETS = [60, 90, 120, 180];
 
-export function ExercisesPage() {
+interface ExercisesPageProps {
+  onOpenHistory: (exerciseId: number) => void;
+}
+
+export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
   const exercises = useLiveQuery(
     () => db.exercises.filter((e) => !e.archived).toArray(),
     [],
@@ -278,6 +282,16 @@ export function ExercisesPage() {
                       style={{ color: 'var(--on-surface-var)' }}
                     >
                       Arquivar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (ex.id !== undefined) onOpenHistory(ex.id);
+                      }}
+                      className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold"
+                      style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
+                    >
+                      Histórico
                     </button>
                     <button
                       type="button"

@@ -360,8 +360,10 @@ export function WorkoutsPage({
                 <div>
                   <h3 className="text-base font-semibold">{tpl.name}</h3>
                   <p className="mt-1 text-xs" style={{ color: 'var(--on-surface-var)' }}>
-                    <span className="num">{tpl.items.length}</span> exercícios ·{' '}
-                    <span className="num">{totalSets}</span> séries totais
+                    <span className="num">{tpl.items.length}</span>{' '}
+                    {tpl.items.length === 1 ? 'exercício' : 'exercícios'} ·{' '}
+                    <span className="num">{totalSets}</span>{' '}
+                    {totalSets === 1 ? 'série total' : 'séries totais'}
                   </p>
                 </div>
 
