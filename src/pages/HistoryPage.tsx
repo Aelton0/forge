@@ -7,7 +7,7 @@ import {
   buildLoadChartModel,
   formatShortDatePtBr,
 } from '../domain/historyLogic';
-import type { Exercise, Session, SetLog } from '../domain/types';
+import type { Session, SetLog } from '../domain/types';
 
 interface HistoryPageProps {
   initialExerciseId?: number | null;
@@ -21,7 +21,6 @@ export function HistoryPage({
   const allExercises = useLiveQuery(
     () => db.exercises.toArray(),
     [],
-    [] as Exercise[],
   );
   const completedSessions = useLiveQuery(
     () => db.sessions.where('status').equals('completed').toArray(),
@@ -41,8 +40,9 @@ export function HistoryPage({
   }, [allLogs]);
 
   const visibleExercises = useMemo(() => {
-    const active = allExercises.filter((ex) => !ex.archived);
-    const archivedWithHistory = allExercises.filter(
+    const list = allExercises ?? [];
+    const active = list.filter((ex) => !ex.archived);
+    const archivedWithHistory = list.filter(
       (ex) => ex.archived && ex.id !== undefined && loggedExerciseIds.has(ex.id),
     );
     return [...active, ...archivedWithHistory];
@@ -59,6 +59,9 @@ export function HistoryPage({
   }, [initialExerciseId]);
 
   useEffect(() => {
+    if (allExercises === undefined) {
+      return;
+    }
     if (visibleExercises.length === 0) {
       setSelectedExerciseId(null);
       return;
@@ -67,9 +70,15 @@ export function HistoryPage({
       (ex) => ex.id === selectedExerciseId,
     );
     if (!stillExists) {
-      setSelectedExerciseId(visibleExercises[0].id ?? null);
+      const preferred =
+        initialExerciseId !== undefined &&
+        initialExerciseId !== null &&
+        visibleExercises.some((ex) => ex.id === initialExerciseId)
+          ? initialExerciseId
+          : (visibleExercises[0].id ?? null);
+      setSelectedExerciseId(preferred);
     }
-  }, [visibleExercises, selectedExerciseId]);
+  }, [allExercises, visibleExercises, selectedExerciseId, initialExerciseId]);
 
   const exerciseLogs = useMemo(() => {
     if (selectedExerciseId === null) return [];

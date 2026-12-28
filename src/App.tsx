@@ -17,11 +17,25 @@ import {
 
 type Tab = 'workouts' | 'exercises' | 'history' | 'settings';
 
+interface NavState {
+  tab: Tab;
+  inWorkoutView: boolean;
+  historyExerciseId: number | null;
+}
+
+const DEFAULT_NAV: NavState = {
+  tab: 'workouts',
+  inWorkoutView: false,
+  historyExerciseId: null,
+};
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('workouts');
   const [historyExerciseId, setHistoryExerciseId] = useState<number | null>(null);
   const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
   const lastAutoOpenedSessionIdRef = useRef<number | null>(null);
+  const navRef = useRef<NavState>(DEFAULT_NAV);
+  const activeSessionRef = useRef<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -34,15 +48,73 @@ export default function App() {
   );
   const activeTheme = appMeta?.theme ?? getInitialThemeMode();
 
+  activeSessionRef.current = Boolean(activeSession);
+  navRef.current = { tab, inWorkoutView, historyExerciseId };
+
   useWakeLock(Boolean(appMeta?.wakeLockEnabled), Boolean(activeSession));
+
+  function navigate(next: NavState) {
+    const cur = navRef.current;
+    if (
+      cur.tab === next.tab &&
+      cur.inWorkoutView === next.inWorkoutView &&
+      cur.historyExerciseId === next.historyExerciseId
+    ) {
+      return;
+    }
+    navRef.current = next;
+    setTab(next.tab);
+    setInWorkoutView(next.inWorkoutView);
+    setHistoryExerciseId(next.historyExerciseId);
+    window.history.pushState(next, '');
+  }
+
+  useEffect(() => {
+    window.history.replaceState(DEFAULT_NAV, '');
+
+    const handlePopState = (event: PopStateEvent) => {
+      const raw = event.state as NavState | null;
+      const target: NavState = raw && typeof raw === 'object' && 'tab' in raw
+        ? {
+            tab: raw.tab,
+            inWorkoutView: Boolean(raw.inWorkoutView) && activeSessionRef.current,
+            historyExerciseId: raw.historyExerciseId ?? null,
+          }
+        : DEFAULT_NAV;
+
+      navRef.current = target;
+      setTab(target.tab);
+      setInWorkoutView(target.inWorkoutView);
+      setHistoryExerciseId(target.historyExerciseId);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     if (activeSession?.id && lastAutoOpenedSessionIdRef.current !== activeSession.id) {
       lastAutoOpenedSessionIdRef.current = activeSession.id;
+      const next: NavState = {
+        tab: navRef.current.tab,
+        inWorkoutView: true,
+        historyExerciseId: navRef.current.historyExerciseId,
+      };
+      navRef.current = next;
       setInWorkoutView(true);
+      window.history.pushState(next, '');
     } else if (!activeSession) {
       lastAutoOpenedSessionIdRef.current = null;
-      setInWorkoutView(false);
+      if (navRef.current.inWorkoutView) {
+        const next: NavState = {
+          tab: navRef.current.tab,
+          inWorkoutView: false,
+          historyExerciseId: navRef.current.historyExerciseId,
+        };
+        navRef.current = next;
+        setInWorkoutView(false);
+        window.history.replaceState(next, '');
+      }
     }
   }, [activeSession]);
 
@@ -77,14 +149,31 @@ export default function App() {
   async function handleStartWorkout(tpl: WorkoutTemplate) {
     const sessionId = await startSessionFromTemplate(tpl);
     lastAutoOpenedSessionIdRef.current = sessionId;
-    setInWorkoutView(true);
+    navigate({
+      tab: navRef.current.tab,
+      inWorkoutView: true,
+      historyExerciseId: navRef.current.historyExerciseId,
+    });
+  }
+
+  function handleExitWorkoutView() {
+    const state = window.history.state as NavState | null;
+    if (state?.inWorkoutView) {
+      window.history.back();
+    } else {
+      navigate({
+        tab: navRef.current.tab,
+        inWorkoutView: false,
+        historyExerciseId: navRef.current.historyExerciseId,
+      });
+    }
   }
 
   if (activeSession && inWorkoutView) {
     return (
       <ActiveWorkoutPage
         session={activeSession}
-        onExitView={() => setInWorkoutView(false)}
+        onExitView={handleExitWorkoutView}
       />
     );
   }
@@ -159,24 +248,37 @@ export default function App() {
         <main className="flex-1">
           {tab === 'workouts' && (
             <WorkoutsPage
-              onGoToExercises={() => setTab('exercises')}
+              onGoToExercises={() =>
+                navigate({ tab: 'exercises', inWorkoutView: false, historyExerciseId: null })
+              }
               activeSession={activeSession}
               onStartWorkout={(tpl) => void handleStartWorkout(tpl)}
-              onResumeSession={() => setInWorkoutView(true)}
+              onResumeSession={() =>
+                navigate({
+                  tab: navRef.current.tab,
+                  inWorkoutView: true,
+                  historyExerciseId: navRef.current.historyExerciseId,
+                })
+              }
             />
           )}
           {tab === 'exercises' && (
             <ExercisesPage
-              onOpenHistory={(exerciseId) => {
-                setHistoryExerciseId(exerciseId);
-                setTab('history');
-              }}
+              onOpenHistory={(exerciseId) =>
+                navigate({
+                  tab: 'history',
+                  inWorkoutView: false,
+                  historyExerciseId: exerciseId,
+                })
+              }
             />
           )}
           {tab === 'history' && (
             <HistoryPage
               initialExerciseId={historyExerciseId}
-              onGoToExercises={() => setTab('exercises')}
+              onGoToExercises={() =>
+                navigate({ tab: 'exercises', inWorkoutView: false, historyExerciseId: null })
+              }
             />
           )}
           {tab === 'settings' && <SettingsPage />}
@@ -205,7 +307,13 @@ export default function App() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                onClick={() =>
+                  navigate({
+                    tab: id,
+                    inWorkoutView: false,
+                    historyExerciseId: id === 'history' ? historyExerciseId : null,
+                  })
+                }
                 aria-current={active ? 'page' : undefined}
                 className="flex min-h-[48px] items-center justify-center text-xs font-semibold"
                 style={{ color: active ? 'var(--on-surface)' : 'var(--on-surface-var)' }}
