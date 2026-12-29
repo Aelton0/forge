@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { ForgeBackupData } from '../domain/backup';
 import type {
   AppMeta,
   Exercise,
@@ -307,4 +308,69 @@ export async function abandonSession(sessionId: number): Promise<void> {
     await db.setLogs.where('sessionId').equals(sessionId).delete();
     await db.sessions.delete(sessionId);
   });
+}
+
+export async function exportAllBackupData(): Promise<ForgeBackupData> {
+  return db.transaction(
+    'r',
+    db.exercises,
+    db.workoutTemplates,
+    db.sessions,
+    db.setLogs,
+    async () => {
+      const [exercises, workoutTemplates, sessions, setLogs] = await Promise.all([
+        db.exercises.toArray(),
+        db.workoutTemplates.toArray(),
+        db.sessions.toArray(),
+        db.setLogs.toArray(),
+      ]);
+      return { exercises, workoutTemplates, sessions, setLogs };
+    },
+  );
+}
+
+export async function markBackupCompleted(
+  atIso: string = new Date().toISOString(),
+): Promise<void> {
+  await getOrCreateAppMeta();
+  await db.appMeta.update('default', {
+    lastBackupAt: atIso,
+    sessionsSinceLastBackup: 0,
+  });
+}
+
+export async function replaceAllDataFromBackup(
+  data: ForgeBackupData,
+): Promise<void> {
+  await db.transaction(
+    'rw',
+    [db.exercises, db.workoutTemplates, db.sessions, db.setLogs, db.appMeta],
+    async () => {
+      await Promise.all([
+        db.exercises.clear(),
+        db.workoutTemplates.clear(),
+        db.sessions.clear(),
+        db.setLogs.clear(),
+      ]);
+
+      if (data.exercises.length > 0) {
+        await db.exercises.bulkPut(data.exercises);
+      }
+      if (data.workoutTemplates.length > 0) {
+        await db.workoutTemplates.bulkPut(data.workoutTemplates);
+      }
+      if (data.sessions.length > 0) {
+        await db.sessions.bulkPut(data.sessions);
+      }
+      if (data.setLogs.length > 0) {
+        await db.setLogs.bulkPut(data.setLogs);
+      }
+
+      const meta = await getOrCreateAppMeta();
+      await db.appMeta.put({
+        ...meta,
+        sessionsSinceLastBackup: 0,
+      });
+    },
+  );
 }

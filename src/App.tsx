@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { db, getOrCreateAppMeta, startSessionFromTemplate } from './db/database';
+import { evaluateBackupReminder } from './domain/backup';
 import type { WorkoutTemplate } from './domain/types';
 import { useWakeLock } from './hooks/useWakeLock';
 import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
@@ -43,12 +44,18 @@ export default function App() {
   );
 
   const appMeta = useLiveQuery(() => db.appMeta.get('default'), [], undefined);
+  const completedSessionsCount = useLiveQuery(
+    () => db.sessions.where('status').equals('completed').count(),
+    [],
+    0
+  );
   const activeSession = useLiveQuery(
     () => db.sessions.where('status').equals('in_progress').first(),
     [],
     undefined
   );
   const activeTheme = appMeta?.theme ?? getInitialThemeMode();
+  const backupReminder = evaluateBackupReminder(appMeta, completedSessionsCount);
 
   activeSessionRef.current = Boolean(activeSession);
   navRef.current = { tab, inWorkoutView, historyExerciseId };
@@ -308,6 +315,33 @@ export default function App() {
           </div>
         )}
 
+        {backupReminder.shouldWarn && !activeSession && tab !== 'settings' && (
+          <div
+            className="flex items-center justify-between gap-3 rounded-xl border p-3"
+            style={{
+              backgroundColor: 'var(--tertiary-container)',
+              color: 'var(--on-tertiary-container)',
+              borderColor: 'var(--tertiary)',
+            }}
+          >
+            <span className="text-xs font-medium">{backupReminder.reason}</span>
+            <button
+              type="button"
+              onClick={() =>
+                navigate({
+                  tab: 'settings',
+                  inWorkoutView: false,
+                  historyExerciseId: null,
+                })
+              }
+              className="min-h-[48px] shrink-0 rounded-xl border px-3 text-xs font-semibold"
+              style={{ borderColor: 'currentColor' }}
+            >
+              Fazer backup
+            </button>
+          </div>
+        )}
+
         <main className="flex-1">
           {tab === 'workouts' && (
             <WorkoutsPage
@@ -345,7 +379,10 @@ export default function App() {
             />
           )}
           {tab === 'settings' && (
-            <SettingsPage onCheckForUpdate={handleCheckForUpdate} />
+            <SettingsPage
+              onCheckForUpdate={handleCheckForUpdate}
+              hasActiveSession={Boolean(activeSession)}
+            />
           )}
         </main>
       </div>

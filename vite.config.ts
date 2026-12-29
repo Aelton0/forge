@@ -23,6 +23,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       manifest: {
+        id: '/',
         name: 'Forge',
         short_name: 'Forge',
         description: 'Caderno de instrumentação para treino de força',
