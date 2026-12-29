@@ -3,21 +3,25 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const now = new Date();
+const buildId = [
+  now.getUTCFullYear(),
+  String(now.getUTCMonth() + 1).padStart(2, '0'),
+  String(now.getUTCDate()).padStart(2, '0'),
+].join('') + '-' + [
+  String(now.getUTCHours()).padStart(2, '0'),
+  String(now.getUTCMinutes()).padStart(2, '0'),
+].join('');
+
 export default defineConfig({
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(buildId),
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: [
-        'icon.svg',
-        'icon-192.png',
-        'icon-512.png',
-        'icon-maskable-512.png',
-        'apple-touch-icon.png',
-        'fonts/*.ttf',
-        'fonts/*.woff2',
-      ],
       manifest: {
         name: 'Forge',
         short_name: 'Forge',
@@ -54,6 +58,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,ttf}'],
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
       },
     }),
   ],

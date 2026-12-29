@@ -13,10 +13,29 @@ import {
 } from '../db/database';
 import type { ThemeMode } from '../theme';
 
-export function SettingsPage() {
+export type UpdateCheckResult = 'update_found' | 'up_to_date' | 'unavailable';
+
+interface SettingsPageProps {
+  onCheckForUpdate: () => Promise<UpdateCheckResult>;
+}
+
+export function SettingsPage({ onCheckForUpdate }: SettingsPageProps) {
   const appMeta = useLiveQuery(() => db.appMeta.get('default'), [], undefined);
   const themeMode: ThemeMode = appMeta?.theme ?? 'system';
   const [shareOutcome, setShareOutcome] = useState<BackupShareOutcome | null>(null);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<
+    UpdateCheckResult | 'checking' | null
+  >(null);
+
+  async function handleCheckUpdate() {
+    setUpdateCheckStatus('checking');
+    try {
+      const status = await onCheckForUpdate();
+      setUpdateCheckStatus(status);
+    } catch {
+      setUpdateCheckStatus('unavailable');
+    }
+  }
 
   async function handleTestShare() {
     const result = await shareTestBackupTxt();
@@ -201,6 +220,53 @@ export function SettingsPage() {
               </div>
             )}
           </div>
+        )}
+      </section>
+
+      <section
+        className="rounded-2xl border p-4"
+        style={{
+          backgroundColor: 'var(--surface-card)',
+          borderColor: 'var(--outline-var)',
+        }}
+      >
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Versão do aplicativo</h2>
+          <span
+            className="num rounded-md px-2.5 py-1 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--surface-high)',
+              color: 'var(--on-surface-var)',
+            }}
+          >
+            Build {__APP_BUILD_ID__}
+          </span>
+        </div>
+        <button
+          type="button"
+          disabled={updateCheckStatus === 'checking'}
+          onClick={() => void handleCheckUpdate()}
+          className="min-h-[48px] w-full rounded-xl border px-4 text-sm font-semibold disabled:opacity-60"
+          style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
+        >
+          {updateCheckStatus === 'checking'
+            ? 'Verificando...'
+            : 'Verificar atualização'}
+        </button>
+        {updateCheckStatus === 'update_found' && (
+          <p className="mt-2 text-xs font-medium" style={{ color: 'var(--tertiary)' }}>
+            Nova versão encontrada — toque em Atualizar no topo.
+          </p>
+        )}
+        {updateCheckStatus === 'up_to_date' && (
+          <p className="mt-2 text-xs font-medium" style={{ color: 'var(--secondary)' }}>
+            Você já está na versão mais recente.
+          </p>
+        )}
+        {updateCheckStatus === 'unavailable' && (
+          <p className="mt-2 text-xs" style={{ color: 'var(--on-surface-var)' }}>
+            Não foi possível verificar atualizações agora.
+          </p>
         )}
       </section>
     </div>

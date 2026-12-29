@@ -33,9 +33,11 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('workouts');
   const [historyExerciseId, setHistoryExerciseId] = useState<number | null>(null);
   const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
+  const [isUpdatingSw, setIsUpdatingSw] = useState<boolean>(false);
   const lastAutoOpenedSessionIdRef = useRef<number | null>(null);
   const navRef = useRef<NavState>(DEFAULT_NAV);
   const activeSessionRef = useRef<boolean>(false);
+  const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -121,7 +123,67 @@ export default function App() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    onRegisteredSW(_swUrl, registration) {
+      if (registration) {
+        swRegRef.current = registration;
+      }
+    },
+  });
+
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && !activeSessionRef.current) {
+        void swRegRef.current?.update().catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  async function handleApplyUpdate() {
+    if (isUpdatingSw) return;
+    setIsUpdatingSw(true);
+
+    let reloaded = false;
+    const reloadOnce = () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', reloadOnce, {
+        once: true,
+      });
+      const reg =
+        swRegRef.current ?? (await navigator.serviceWorker.getRegistration());
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      } else {
+        await updateServiceWorker(true);
+      }
+      window.setTimeout(reloadOnce, 1500);
+    } else {
+      reloadOnce();
+    }
+  }
+
+  async function handleCheckForUpdate(): Promise<
+    'update_found' | 'up_to_date' | 'unavailable'
+  > {
+    if (!('serviceWorker' in navigator)) return 'unavailable';
+    const reg =
+      swRegRef.current ?? (await navigator.serviceWorker.getRegistration());
+    if (!reg) return 'unavailable';
+    swRegRef.current = reg;
+    await reg.update();
+    if (reg.waiting || reg.installing) {
+      setNeedRefresh(true);
+      return 'update_found';
+    }
+    return 'up_to_date';
+  }
 
   useEffect(() => {
     void getOrCreateAppMeta();
@@ -235,11 +297,12 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => updateServiceWorker(true)}
-                className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold"
+                disabled={isUpdatingSw}
+                onClick={() => void handleApplyUpdate()}
+                className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold disabled:opacity-60"
                 style={{ borderColor: 'currentColor' }}
               >
-                Atualizar
+                {isUpdatingSw ? 'Atualizando...' : 'Atualizar'}
               </button>
             </div>
           </div>
@@ -281,7 +344,9 @@ export default function App() {
               }
             />
           )}
-          {tab === 'settings' && <SettingsPage />}
+          {tab === 'settings' && (
+            <SettingsPage onCheckForUpdate={handleCheckForUpdate} />
+          )}
         </main>
       </div>
 
