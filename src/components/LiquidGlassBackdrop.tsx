@@ -266,18 +266,23 @@ export function LiquidGlassBackdrop({
     document.body.classList.add('webgl-active');
 
     let rafId = 0;
+    let disposed = false;
     const draw = () => {
       rafId = 0;
-      const box = container.getBoundingClientRect();
-      if (box.width <= 0 || box.height <= 0) return;
+      if (disposed) return;
+      const canvasBox = canvas.getBoundingClientRect();
+      if (canvasBox.width <= 0 || canvasBox.height <= 0) return;
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const pxW = Math.round(box.width * dpr);
-      const pxH = Math.round(box.height * dpr);
+      const pxW = Math.round(canvasBox.width * dpr);
+      const pxH = Math.round(canvasBox.height * dpr);
       if (canvas.width !== pxW || canvas.height !== pxH) {
         canvas.width = pxW;
         canvas.height = pxH;
       }
+
+      const resW = pxW / dpr;
+      const resH = pxH / dpr;
 
       const rects = new Float32Array(24 * 4);
       const meta = new Float32Array(24 * 4);
@@ -289,9 +294,16 @@ export function LiquidGlassBackdrop({
         const r = el.getBoundingClientRect();
         if (r.width <= 0 || r.height <= 0) continue;
 
-        const left = r.left - box.left;
-        const top = r.top - box.top;
-        if (top + r.height < -20 || top > box.height + 20) continue;
+        const left = r.left - canvasBox.left;
+        const top = r.top - canvasBox.top;
+        if (
+          top + r.height < -20 ||
+          top > resH + 20 ||
+          left + r.width < -20 ||
+          left > resW + 20
+        ) {
+          continue;
+        }
 
         const kind = el.dataset.glGlass ?? 'card';
         const typeId = TYPE_MAP[kind] ?? 5;
@@ -320,7 +332,7 @@ export function LiquidGlassBackdrop({
       }
 
       gl.viewport(0, 0, pxW, pxH);
-      gl.uniform2f(uRes, box.width, box.height);
+      gl.uniform2f(uRes, resW, resH);
       gl.uniform1f(uDpr, dpr);
       gl.uniform1i(uCount, count);
       gl.uniform4fv(uRects, rects);
@@ -329,7 +341,7 @@ export function LiquidGlassBackdrop({
     };
 
     const scheduleDraw = () => {
-      if (rafId) return;
+      if (disposed || rafId) return;
       rafId = window.requestAnimationFrame(draw);
     };
 
@@ -344,14 +356,31 @@ export function LiquidGlassBackdrop({
       attributeFilter: ['data-gl-glass', 'class'],
     });
 
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(scheduleDraw)
+        : null;
+    resizeObserver?.observe(container);
+    resizeObserver?.observe(canvas);
+
     window.addEventListener('scroll', scheduleDraw, { passive: true, capture: true });
     window.addEventListener('resize', scheduleDraw, { passive: true });
+    window.visualViewport?.addEventListener('resize', scheduleDraw, { passive: true });
+    window.visualViewport?.addEventListener('scroll', scheduleDraw, { passive: true });
+
+    void document.fonts?.ready.then(() => {
+      if (!disposed) scheduleDraw();
+    });
 
     return () => {
+      disposed = true;
       if (rafId) window.cancelAnimationFrame(rafId);
       observer.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener('scroll', scheduleDraw, true);
       window.removeEventListener('resize', scheduleDraw);
+      window.visualViewport?.removeEventListener('resize', scheduleDraw);
+      window.visualViewport?.removeEventListener('scroll', scheduleDraw);
       document.body.classList.remove('webgl-active');
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
@@ -368,7 +397,7 @@ export function LiquidGlassBackdrop({
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 h-full w-full"
+      className="pointer-events-none fixed top-0 left-1/2 z-0 h-full w-full max-w-[430px] -translate-x-1/2"
     />
   );
 }

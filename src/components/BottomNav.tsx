@@ -27,7 +27,6 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegação principal"
-      data-gl-glass="nav"
       className="frosted-nav fixed right-0 bottom-0 left-0 z-20 mx-auto max-w-[430px] px-3 pt-2.5 pb-[max(18px,env(safe-area-inset-bottom))]"
     >
       <div className="grid grid-cols-4">

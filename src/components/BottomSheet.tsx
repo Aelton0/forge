@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 interface BottomSheetProps {
   open: boolean;
@@ -24,7 +25,7 @@ export function BottomSheet({
 
   if (!open) return null;
 
-  return (
+  const sheet = (
     <div
       role="dialog"
       aria-modal="true"
@@ -57,4 +58,7 @@ export function BottomSheet({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return sheet;
+  return createPortal(sheet, document.body);
 }
