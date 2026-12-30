@@ -243,7 +243,7 @@ export function HistoryPage({
             </article>
           </div>
 
-          {/* Gráfico de evolução de carga ("start with gray") */}
+          {/* Gráfico de evolução de carga */}
           <section
             className="rounded-2xl border p-4"
             style={{

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-label="Alternativa B — Micrômetro">
-  <!-- Anel calibrado aberto à direita -->
-  <path d="M46 18A19 19 0 1 0 46 46" stroke="currentColor" stroke-width="6" stroke-linecap="square"/>
-  <!-- Ponteiro/cursor de leitura entrando pela abertura -->
-  <rect x="30" y="29" width="24" height="6" fill="currentColor"/>
-  <!-- Marcas de referência no eixo vertical -->
-  <rect x="29" y="8" width="6" height="9" fill="currentColor"/>
-  <rect x="29" y="47" width="6" height="9" fill="currentColor"/>
-</svg>

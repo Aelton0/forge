@@ -21,8 +21,8 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Constrói uma régua graduada de 5 marcas espaçadas por `stepKg` (ou 2,5 kg padrão)
- * para comparar visualmente a carga atual com a sessão anterior.
+ * Calcula 5 marcas espaçadas por `stepKg` (ou 2,5 kg padrão)
+ * para comparar a carga atual com a sessão anterior.
  */
 export function buildRulerTicks(
   currentKg: number,

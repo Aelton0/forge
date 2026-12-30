@@ -394,7 +394,6 @@ export function ActiveWorkoutPage({
         </div>
       )}
 
-      {/* Conteúdo principal com espaço para o botão fixo inferior */}
       <main className="flex-1 px-4 py-4 pb-28 max-w-xl w-full mx-auto space-y-4">
         {/* Cronômetro de descanso */}
         {(remainingRestSec > 0 || restCompletedAlert) && (
@@ -549,7 +548,6 @@ export function ActiveWorkoutPage({
               )}
             </section>
 
-            {/* Régua graduada de comparação com a sessão anterior */}
             <section
               className="rounded-xl p-4 border space-y-3"
               style={{
@@ -590,7 +588,6 @@ export function ActiveWorkoutPage({
                 </span>
               </div>
 
-              {/* Régua de 5 marcas */}
               <div className="pt-2 pb-1">
                 <div
                   className="relative h-6 flex items-center"
@@ -651,7 +648,6 @@ export function ActiveWorkoutPage({
               </div>
             </section>
 
-            {/* Controles de carga e repetições (alvos >= 56px) */}
             <section
               className="rounded-xl p-4 border space-y-4"
               style={{
@@ -814,7 +810,6 @@ export function ActiveWorkoutPage({
         )}
       </main>
 
-      {/* Botão fixo inferior — ÚNICO botão preenchido em cobalto na tela */}
       {currentItem && (
         <div
           className="fixed bottom-0 inset-x-0 px-4 py-3 border-t"
