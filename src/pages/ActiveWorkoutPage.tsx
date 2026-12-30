@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { BottomSheet } from '../components/BottomSheet';
+import { LiquidGlassBackdrop } from '../components/LiquidGlassBackdrop';
 import {
   abandonSession,
   confirmSetLog,
@@ -15,7 +17,6 @@ import {
   parseDecimalPtBr,
 } from '../domain/format';
 import {
-  buildRulerTicks,
   computeRemainingRestSec,
   formatDeltaKg,
 } from '../domain/sessionLogic';
@@ -31,6 +32,7 @@ export function ActiveWorkoutPage({
   onExitView,
 }: ActiveWorkoutPageProps) {
   const sessionId = session.id ?? 0;
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   const template = useLiveQuery(
     () =>
@@ -40,7 +42,11 @@ export function ActiveWorkoutPage({
     [session.templateId]
   );
 
-  const allExercises = useLiveQuery(() => db.exercises.toArray(), [], [] as Exercise[]);
+  const allExercises = useLiveQuery(
+    () => db.exercises.toArray(),
+    [],
+    [] as Exercise[]
+  );
   const sessionLogs = useLiveQuery(
     () => db.setLogs.where('sessionId').equals(sessionId).toArray(),
     [sessionId],
@@ -103,7 +109,6 @@ export function ActiveWorkoutPage({
 
   const prevRemainingRef = useRef<number>(0);
 
-  // Sincroniza campos com o rascunho persistido quando não estão em edição ativa
   useEffect(() => {
     if (!editingLoad && session.draftLoadKg !== undefined) {
       setLoadText(formatDecimalPtBr(session.draftLoadKg));
@@ -116,7 +121,6 @@ export function ActiveWorkoutPage({
     }
   }, [session.draftReps, editingReps]);
 
-  // Busca referência da sessão anterior para o exercício/série atual
   useEffect(() => {
     if (!currentItem) {
       setPrevSet(null);
@@ -135,28 +139,30 @@ export function ActiveWorkoutPage({
     };
   }, [currentItem, sessionId, nextSetIndex]);
 
-  // Tick do cronômetro de descanso baseado em timestamp absoluto
   useEffect(() => {
-    if (!session.restEndsAt) {
-      prevRemainingRef.current = 0;
-      return;
-    }
-    const tick = () => {
+    const id = window.setInterval(() => {
       const now = Date.now();
       setNowMs(now);
-      const rem = computeRemainingRestSec(session.restEndsAt ?? null, now);
-      if (prevRemainingRef.current > 0 && rem === 0) {
-        setRestCompletedAlert(true);
-        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-          navigator.vibrate?.([200, 100, 200]);
+      if (session.restEndsAt) {
+        const rem = computeRemainingRestSec(session.restEndsAt, now);
+        if (prevRemainingRef.current > 0 && rem === 0) {
+          setRestCompletedAlert(true);
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            navigator.vibrate?.([200, 100, 200]);
+          }
         }
+        prevRemainingRef.current = rem;
+      } else {
+        prevRemainingRef.current = 0;
       }
-      prevRemainingRef.current = rem;
-    };
-    tick();
-    const id = window.setInterval(tick, 250);
+    }, 500);
     return () => window.clearInterval(id);
   }, [session.restEndsAt]);
+
+  const startedAtMs = new Date(session.startedAt).getTime();
+  const elapsedSec = Number.isNaN(startedAtMs)
+    ? 0
+    : Math.max(0, Math.floor((nowMs - startedAtMs) / 1000));
 
   const currentLoadKg = parseDecimalPtBr(loadText) ?? session.draftLoadKg ?? 0;
   const currentReps = Math.max(
@@ -168,9 +174,13 @@ export function ActiveWorkoutPage({
     session.restEndsAt ?? null,
     nowMs
   );
+  const restTotalSec = session.restDurationSec ?? restSec;
+  const restRatio =
+    restTotalSec > 0 && remainingRestSec > 0
+      ? Math.min(1, remainingRestSec / restTotalSec)
+      : 0;
 
   const prevLoadKg = prevSet?.loadKg ?? null;
-  const ruler = buildRulerTicks(currentLoadKg, prevLoadKg, loadStep);
   const delta = formatDeltaKg(currentLoadKg, prevLoadKg);
 
   const persistDraft = (nextLoad: number, nextReps: number) => {
@@ -275,6 +285,23 @@ export function ActiveWorkoutPage({
     });
   };
 
+  const handleAddRest = (extraSec: number) => {
+    setRestCompletedAlert(false);
+    const baseMs =
+      session.restEndsAt && session.restEndsAt > Date.now()
+        ? session.restEndsAt
+        : Date.now();
+    const nextEndsAt = baseMs + extraSec * 1000;
+    const nextTotal = Math.max(
+      restTotalSec,
+      Math.ceil((nextEndsAt - Date.now()) / 1000)
+    );
+    void updateSessionDraft(sessionId, {
+      restEndsAt: nextEndsAt,
+      restDurationSec: nextTotal,
+    });
+  };
+
   const handleFinishWorkout = async () => {
     if (allActiveLogsCount === 0) {
       await abandonSession(sessionId);
@@ -285,559 +312,444 @@ export function ActiveWorkoutPage({
     onExitView();
   };
 
-  const lastConfirmedForExercise =
-    activeSetLogs[activeSetLogs.length - 1] ?? null;
-
-  const setLabelNum = String(nextSetIndex).padStart(2, '0');
-
   return (
     <div
-      className="min-h-screen flex flex-col"
-      style={{ backgroundColor: 'var(--surface)', color: 'var(--on-surface)' }}
+      ref={containerRef}
+      className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-hidden"
+      style={{ backgroundColor: 'var(--bg-obsidian)', color: 'var(--text-primary)' }}
     >
-      {/* Cabeçalho da sessão */}
-      <header
-        className="px-4 py-3 border-b flex items-center justify-between gap-2"
-        style={{
-          backgroundColor: 'var(--surface-low)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
-        <button
-          type="button"
-          onClick={onExitView}
-          className="px-3 min-h-[48px] rounded-lg border text-sm font-semibold"
-          style={{
-            borderColor: 'var(--outline)',
-            color: 'var(--on-surface)',
-          }}
-        >
-          Voltar
-        </button>
+      <LiquidGlassBackdrop
+        containerRef={containerRef}
+        refreshKey={`${activeIdx}-${activeSetLogs.length}-${confirmFinishOpen}`}
+      />
 
-        <div className="min-w-0 flex-1 text-center">
-          <div className="text-sm font-semibold truncate">{session.name}</div>
-          {items.length > 0 && (
-            <div
-              className="text-xs"
-              style={{ color: 'var(--on-surface-var)' }}
+      <div className="relative z-[2] flex flex-1 flex-col gap-3.5 px-[18px] pt-[max(16px,env(safe-area-inset-top))] pb-28">
+        <header className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            data-gl-glass="circle"
+            onClick={onExitView}
+            aria-label="Voltar"
+            className="liquid-circle flex h-[46px] w-[46px] shrink-0 items-center justify-center text-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-[18px] w-[18px]"
             >
-              Exercício{' '}
-              <span className="num">
-                {activeIdx + 1}/{items.length}
-              </span>
-            </div>
-          )}
-        </div>
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setConfirmFinishOpen(true)}
-          className="px-3 min-h-[48px] rounded-lg border text-sm font-semibold"
-          style={{
-            borderColor: 'var(--outline)',
-            color: 'var(--on-surface)',
-          }}
-        >
-          Concluir
-        </button>
-      </header>
-
-      {/* Seletor de exercícios do treino */}
-      {items.length > 0 && (
-        <div
-          className="px-4 py-2 border-b flex gap-2 overflow-x-auto"
-          style={{
-            backgroundColor: 'var(--surface-low)',
-            borderColor: 'var(--outline-var)',
-          }}
-        >
-          {items.map((item, idx) => {
-            const ex = exerciseMap.get(item.exerciseId);
-            const isSelected = idx === activeIdx;
-            const doneCount = sessionLogs.filter(
-              (l) => l.exerciseId === item.exerciseId && !l.undoneAt
-            ).length;
-            return (
-              <button
-                key={`${item.exerciseId}-${idx}`}
-                type="button"
-                onClick={() => void handleSelectExercise(idx)}
-                className="px-3 min-h-[48px] rounded-lg border text-xs font-semibold shrink-0 flex items-center gap-2"
-                style={{
-                  backgroundColor: isSelected
-                    ? 'var(--primary-container)'
-                    : 'var(--surface-card)',
-                  color: isSelected
-                    ? 'var(--on-primary-container)'
-                    : 'var(--on-surface)',
-                  borderColor: isSelected
-                    ? 'var(--primary)'
-                    : 'var(--outline-var)',
-                }}
-              >
-                <span className="truncate max-w-[140px]">
-                  {ex?.name ?? `Exercício ${idx + 1}`}
-                </span>
-                <span
-                  className="num px-1.5 py-0.5 rounded"
-                  style={{
-                    backgroundColor: 'var(--surface-high)',
-                    color: 'var(--on-surface-var)',
-                  }}
-                >
-                  {doneCount}/{item.targetSets}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      <main className="flex-1 px-4 py-4 pb-28 max-w-xl w-full mx-auto space-y-4">
-        {/* Cronômetro de descanso */}
-        {(remainingRestSec > 0 || restCompletedAlert) && (
-          <section
-            aria-live="polite"
-            className="rounded-xl p-3 border flex items-center justify-between gap-3"
-            style={{
-              backgroundColor: restCompletedAlert
-                ? 'var(--tertiary-container)'
-                : 'var(--surface-card)',
-              borderColor: restCompletedAlert
-                ? 'var(--tertiary)'
-                : 'var(--outline-var)',
-              color: restCompletedAlert
-                ? 'var(--on-tertiary-container)'
-                : 'var(--on-surface)',
-            }}
-          >
-            <div>
-              <div className="text-xs font-semibold uppercase tracking-wide">
-                {restCompletedAlert ? 'Descanso concluído' : 'Descanso'}
-              </div>
-              <div className="num text-2xl font-semibold">
-                {formatDurationMmSs(remainingRestSec)}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={handleClearRest}
-              className="px-4 min-h-[48px] rounded-lg border text-sm font-semibold"
-              style={{
-                borderColor: 'var(--outline)',
-                color: 'var(--on-surface)',
-              }}
-            >
-              Zerar
-            </button>
-          </section>
-        )}
-
-        {/* Modal inline de confirmação de encerramento */}
-        {confirmFinishOpen && (
-          <section
-            className="rounded-xl p-4 border space-y-3"
-            style={{
-              backgroundColor: 'var(--surface-card)',
-              borderColor: 'var(--outline)',
-            }}
-          >
-            <div className="text-sm font-semibold">
-              {allActiveLogsCount === 0
-                ? 'Nenhuma série registrada. Descartar treino?'
-                : `Concluir treino com ${allActiveLogsCount} série(s)?`}
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => void handleFinishWorkout()}
-                className="flex-1 min-h-[48px] rounded-lg border text-sm font-semibold"
-                style={{
-                  backgroundColor: 'var(--surface-high)',
-                  borderColor: 'var(--outline)',
-                  color: 'var(--on-surface)',
-                }}
-              >
-                {allActiveLogsCount === 0 ? 'Descartar' : 'Sim, concluir'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmFinishOpen(false)}
-                className="flex-1 min-h-[48px] rounded-lg border text-sm font-semibold"
-                style={{
-                  borderColor: 'var(--outline-var)',
-                  color: 'var(--on-surface-var)',
-                }}
-              >
-                Continuar treino
-              </button>
-            </div>
-          </section>
-        )}
-
-        {!currentItem ? (
-          <div
-            className="rounded-xl p-5 border text-sm"
-            style={{
-              backgroundColor: 'var(--surface-card)',
-              borderColor: 'var(--outline-var)',
-              color: 'var(--on-surface-var)',
-            }}
-          >
-            Este treino não tem exercícios cadastrados.
+          <div className="num inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-[13px] font-semibold text-white">
+            <span className="h-[7px] w-[7px] rounded-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.85)]" />
+            <span>{formatDurationMmSs(elapsedSec)}</span>
           </div>
-        ) : (
+
+          <button
+            type="button"
+            onClick={() => setConfirmFinishOpen(true)}
+            className="min-h-[40px] rounded-full border border-white/20 bg-white/[0.08] px-4 text-xs font-semibold text-white"
+          >
+            Finalizar
+          </button>
+        </header>
+
+        <div className="truncate text-xs font-medium text-[var(--text-muted)]">
+          {session.name}
+        </div>
+
+        {items.length > 0 && (
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+            {items.map((item, idx) => {
+              const ex = exerciseMap.get(item.exerciseId);
+              const isSelected = idx === activeIdx;
+              const doneCount = sessionLogs.filter(
+                (l) => l.exerciseId === item.exerciseId && !l.undoneAt
+              ).length;
+              return (
+                <button
+                  key={`${item.exerciseId}-${idx}`}
+                  type="button"
+                  onClick={() => void handleSelectExercise(idx)}
+                  className={`min-h-[38px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'border-white/30 bg-white/15 text-white'
+                      : 'border-white/10 bg-white/[0.04] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {ex?.name ?? 'Exercício'}
+                  {doneCount > 0 && (
+                    <span className="num ml-1.5 opacity-80">({doneCount})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {currentItem ? (
           <>
-            {/* Cabeçalho do exercício e faixa de séries */}
-            <section
-              className="rounded-xl p-4 border space-y-3"
-              style={{
-                backgroundColor: 'var(--surface-card)',
-                borderColor: 'var(--outline-var)',
-              }}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h1 className="text-xl font-bold">
+            <div data-gl-glass="card" className="frosted-card p-[18px]">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="num text-[11px] font-semibold tracking-[0.06em] text-[var(--text-muted)] uppercase">
+                    Série {nextSetIndex} de {currentItem.targetSets}
+                  </div>
+                  <h1 className="mt-1 truncate text-[21px] font-bold tracking-[-0.02em] text-white">
                     {currentExercise?.name ?? 'Exercício'}
                   </h1>
-                  <p
-                    className="text-xs mt-0.5"
-                    style={{ color: 'var(--on-surface-var)' }}
-                  >
-                    Alvo:{' '}
-                    <span className="num">
-                      {currentItem.targetSets}×
-                      {currentItem.targetReps ?? '—'}
-                    </span>{' '}
-                    · Descanso <span className="num">{restSec} s</span>
-                  </p>
-                </div>
-                <span
-                  className="text-xs font-semibold px-2.5 py-1 rounded-md border"
-                  style={{
-                    borderColor: 'var(--outline-var)',
-                    backgroundColor: 'var(--surface-high)',
-                  }}
-                >
-                  Série <span className="num">{setLabelNum}</span>
-                </span>
-              </div>
-
-              {/* Séries já confirmadas neste exercício */}
-              {activeSetLogs.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {activeSetLogs.map((log) => (
-                    <span
-                      key={log.id ?? log.setIndex}
-                      className="text-xs px-2 py-1 rounded border"
-                      style={{
-                        backgroundColor: 'var(--surface-low)',
-                        borderColor: 'var(--outline-var)',
-                        color: 'var(--on-surface-var)',
-                      }}
-                    >
-                      S<span className="num">{String(log.setIndex).padStart(2, '0')}</span>{' '}
-                      <span className="num nowrap">
-                        {formatDecimalPtBr(log.loadKg ?? 0)} kg × {log.reps ?? 0}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section
-              className="rounded-xl p-4 border space-y-3"
-              style={{
-                backgroundColor: 'var(--surface-card)',
-                borderColor: 'var(--outline-var)',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span style={{ color: 'var(--on-surface-var)' }}>
-                  {prevSet ? (
-                    <>
-                      Anterior:{' '}
-                      <span className="num font-semibold" style={{ color: 'var(--on-surface)' }}>
-                        {formatDecimalPtBr(prevSet.loadKg ?? 0)} kg ×{' '}
-                        {prevSet.reps ?? 0}
-                      </span>
-                    </>
-                  ) : (
-                    'Sem registro anterior'
-                  )}
-                </span>
-                <span
-                  className="num font-semibold px-2 py-0.5 rounded"
-                  style={{
-                    backgroundColor:
-                      delta.direction === 'up'
-                        ? 'var(--tertiary-container)'
-                        : 'var(--surface-high)',
-                    color:
-                      delta.direction === 'up'
-                        ? 'var(--on-tertiary-container)'
-                        : delta.direction === 'down'
-                          ? 'var(--error)'
-                          : 'var(--on-surface-var)',
-                  }}
-                >
-                  {delta.text}
-                </span>
-              </div>
-
-              <div className="pt-2 pb-1">
-                <div
-                  className="relative h-6 flex items-center"
-                  aria-label="Régua de comparação de carga"
-                >
-                  <div
-                    className="w-full h-[2px]"
-                    style={{ backgroundColor: 'var(--outline-var)' }}
-                  />
-                  {ruler.ticks.map((tick, idx) => {
-                    const leftPct = (idx / (ruler.ticks.length - 1)) * 100;
-                    return (
-                      <div
-                        key={tick.value}
-                        className="absolute -translate-x-1/2 flex flex-col items-center"
-                        style={{ left: `${leftPct}%` }}
-                      >
-                        <div
-                          className="w-[2px]"
-                          style={{
-                            height: tick.isReference ? '16px' : '10px',
-                            backgroundColor: tick.isReference
-                              ? 'var(--on-surface-var)'
-                              : 'var(--outline)',
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-
-                  {/* Marcador da carga atual */}
-                  <div
-                    className="absolute -translate-x-1/2 w-3.5 h-3.5 rounded-full border-2"
-                    style={{
-                      left: `${ruler.currentPercent}%`,
-                      backgroundColor: 'var(--primary)',
-                      borderColor: 'var(--surface-card)',
-                    }}
-                  />
+                  <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                    {prevSet ? (
+                      <>
+                        Última sessão:{' '}
+                        <span className="num text-[var(--text-secondary)]">
+                          {formatDecimalPtBr(prevSet.loadKg ?? 0)} kg ×{' '}
+                          {prevSet.reps ?? 0}
+                        </span>
+                      </>
+                    ) : (
+                      'Sem registro anterior'
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex justify-between mt-1">
-                  {ruler.ticks.map((tick) => (
-                    <span
-                      key={tick.value}
-                      className="num text-[11px]"
-                      style={{
-                        color: tick.isReference
-                          ? 'var(--on-surface)'
-                          : 'var(--on-surface-var)',
-                        fontWeight: tick.isReference ? 600 : 400,
-                      }}
-                    >
-                      {tick.label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            <section
-              className="rounded-xl p-4 border space-y-4"
-              style={{
-                backgroundColor: 'var(--surface-card)',
-                borderColor: 'var(--outline-var)',
-              }}
-            >
-              {/* Carga */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <label
-                    htmlFor="forge-load-input"
-                    className="font-semibold"
-                    style={{ color: 'var(--on-surface-var)' }}
-                  >
-                    Carga (kg)
-                  </label>
-                  <span style={{ color: 'var(--on-surface-var)' }}>
-                    Passo <span className="num">{formatDecimalPtBr(loadStep)} kg</span>
+                {delta.text && (
+                  <span className="num shrink-0 rounded-full border border-white/20 bg-white/[0.08] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+                    {delta.text}
                   </span>
+                )}
+              </div>
+
+              <div className="mt-3.5 flex items-center justify-between gap-2.5 rounded-[18px] bg-black/30 px-3.5 py-3">
+                <div className="flex items-center gap-2.5">
+                  <svg
+                    width="34"
+                    height="34"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="14"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.14)"
+                      strokeWidth="3"
+                    />
+                    <circle
+                      cx="18"
+                      cy="18"
+                      r="14"
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeDasharray="87.96"
+                      strokeDashoffset={87.96 * (1 - restRatio)}
+                      transform="rotate(-90 18 18)"
+                    />
+                  </svg>
+                  <div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      {restCompletedAlert ? 'Descanso concluído' : 'Descanso'}
+                    </div>
+                    <div className="num text-[15px] font-bold text-white">
+                      {remainingRestSec > 0
+                        ? formatDurationMmSs(remainingRestSec)
+                        : `${formatDurationMmSs(restSec)} pronto`}
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-[56px_1fr_56px] gap-2 items-center">
+
+                <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    aria-label="Diminuir carga"
-                    onClick={() => handleStepLoad(-loadStep)}
-                    className="h-[56px] w-[56px] rounded-xl border font-semibold flex items-center justify-center"
-                    style={{
-                      backgroundColor: 'var(--surface-high)',
-                      borderColor: 'var(--outline)',
-                      color: 'var(--on-surface)',
-                    }}
+                    onClick={() => handleAddRest(30)}
+                    className="num min-h-[34px] rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white/85"
                   >
-                    <span className="num text-base">
-                      −{formatDecimalPtBr(loadStep)}
-                    </span>
+                    +30s
                   </button>
+                  {(remainingRestSec > 0 || restCompletedAlert) && (
+                    <button
+                      type="button"
+                      onClick={handleClearRest}
+                      className="min-h-[34px] rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white/85"
+                    >
+                      Pular
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
 
+            <div className="grid grid-cols-2 gap-2.5">
+              <div
+                data-gl-glass="frosted"
+                className="frosted-tile flex flex-col items-center gap-2.5 px-3 py-3.5"
+              >
+                <span className="text-[11px] font-semibold tracking-[0.06em] text-[var(--text-muted)] uppercase">
+                  Carga
+                </span>
+                {editingLoad ? (
                   <input
-                    id="forge-load-input"
                     type="text"
                     inputMode="decimal"
+                    autoFocus
                     value={loadText}
-                    onFocus={() => setEditingLoad(true)}
                     onChange={(e) => setLoadText(e.target.value)}
                     onBlur={handleLoadBlur}
-                    className="num h-[56px] w-full rounded-xl border text-center text-2xl font-semibold px-3"
-                    style={{
-                      backgroundColor: 'var(--surface-low)',
-                      borderColor: 'var(--outline-var)',
-                      color: 'var(--on-surface)',
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleLoadBlur();
                     }}
+                    className="num w-24 rounded-xl border border-white/30 bg-white/10 py-1 text-center text-[24px] font-bold text-white outline-none"
                   />
-
+                ) : (
                   <button
                     type="button"
-                    aria-label="Aumentar carga"
-                    onClick={() => handleStepLoad(loadStep)}
-                    className="h-[56px] w-[56px] rounded-xl border font-semibold flex items-center justify-center"
-                    style={{
-                      backgroundColor: 'var(--surface-high)',
-                      borderColor: 'var(--outline)',
-                      color: 'var(--on-surface)',
-                    }}
+                    onClick={() => setEditingLoad(true)}
+                    className="num text-[28px] leading-none font-bold tracking-[-0.02em] text-white"
                   >
-                    <span className="num text-base">
-                      +{formatDecimalPtBr(loadStep)}
+                    {formatDecimalPtBr(currentLoadKg)}
+                    <span className="ml-1 text-[13px] font-medium text-[var(--text-muted)]">
+                      kg
                     </span>
                   </button>
+                )}
+
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    data-gl-glass="circle"
+                    onClick={() => handleStepLoad(-loadStep)}
+                    aria-label="Diminuir carga"
+                    className="liquid-circle flex h-[52px] w-[52px] items-center justify-center text-white"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      className="h-[18px] w-[18px]"
+                    >
+                      <path d="M5 12h14" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-gl-glass="circle"
+                    onClick={() => handleStepLoad(loadStep)}
+                    aria-label="Aumentar carga"
+                    className="liquid-circle flex h-[52px] w-[52px] items-center justify-center text-white"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      className="h-[18px] w-[18px]"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </button>
                 </div>
               </div>
 
-              {/* Repetições */}
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="forge-reps-input"
-                  className="block text-xs font-semibold"
-                  style={{ color: 'var(--on-surface-var)' }}
-                >
+              <div
+                data-gl-glass="frosted"
+                className="frosted-tile flex flex-col items-center gap-2.5 px-3 py-3.5"
+              >
+                <span className="text-[11px] font-semibold tracking-[0.06em] text-[var(--text-muted)] uppercase">
                   Repetições
-                </label>
-                <div className="grid grid-cols-[56px_1fr_56px] gap-2 items-center">
-                  <button
-                    type="button"
-                    aria-label="Diminuir repetições"
-                    onClick={() => handleStepReps(-1)}
-                    className="h-[56px] w-[56px] rounded-xl border font-semibold flex items-center justify-center"
-                    style={{
-                      backgroundColor: 'var(--surface-high)',
-                      borderColor: 'var(--outline)',
-                      color: 'var(--on-surface)',
-                    }}
-                  >
-                    <span className="num text-lg">−1</span>
-                  </button>
-
+                </span>
+                {editingReps ? (
                   <input
-                    id="forge-reps-input"
                     type="text"
                     inputMode="numeric"
+                    autoFocus
                     value={repsText}
-                    onFocus={() => setEditingReps(true)}
                     onChange={(e) => setRepsText(e.target.value)}
                     onBlur={handleRepsBlur}
-                    className="num h-[56px] w-full rounded-xl border text-center text-2xl font-semibold px-3"
-                    style={{
-                      backgroundColor: 'var(--surface-low)',
-                      borderColor: 'var(--outline-var)',
-                      color: 'var(--on-surface)',
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleRepsBlur();
                     }}
+                    className="num w-20 rounded-xl border border-white/30 bg-white/10 py-1 text-center text-[24px] font-bold text-white outline-none"
                   />
-
+                ) : (
                   <button
                     type="button"
-                    aria-label="Aumentar repetições"
-                    onClick={() => handleStepReps(1)}
-                    className="h-[56px] w-[56px] rounded-xl border font-semibold flex items-center justify-center"
-                    style={{
-                      backgroundColor: 'var(--surface-high)',
-                      borderColor: 'var(--outline)',
-                      color: 'var(--on-surface)',
-                    }}
+                    onClick={() => setEditingReps(true)}
+                    className="num text-[28px] leading-none font-bold tracking-[-0.02em] text-white"
                   >
-                    <span className="num text-lg">+1</span>
+                    {currentReps}
+                    <span className="ml-1 text-[13px] font-medium text-[var(--text-muted)]">
+                      reps
+                    </span>
+                  </button>
+                )}
+
+                <div className="flex items-center gap-3.5">
+                  <button
+                    type="button"
+                    data-gl-glass="circle"
+                    onClick={() => handleStepReps(-1)}
+                    aria-label="Diminuir repetições"
+                    className="liquid-circle flex h-[52px] w-[52px] items-center justify-center text-white"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      className="h-[18px] w-[18px]"
+                    >
+                      <path d="M5 12h14" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-gl-glass="circle"
+                    onClick={() => handleStepReps(1)}
+                    aria-label="Aumentar repetições"
+                    className="liquid-circle flex h-[52px] w-[52px] items-center justify-center text-white"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      className="h-[18px] w-[18px]"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
                   </button>
                 </div>
               </div>
-            </section>
+            </div>
 
-            {/* Barra de desfazer última série confirmada */}
-            {lastConfirmedForExercise && (
-              <section
-                className="rounded-xl px-4 py-2 border flex items-center justify-between gap-2"
-                style={{
-                  backgroundColor: 'var(--surface-low)',
-                  borderColor: 'var(--outline-var)',
-                }}
-              >
-                <div className="text-xs" style={{ color: 'var(--on-surface-var)' }}>
-                  Última:{' '}
-                  <span className="num font-semibold" style={{ color: 'var(--on-surface)' }}>
-                    {formatDecimalPtBr(lastConfirmedForExercise.loadKg ?? 0)} kg ×{' '}
-                    {lastConfirmedForExercise.reps ?? 0}
-                  </span>
-                </div>
+            <div className="mt-1 flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-[var(--text-muted)]">
+                Séries registradas
+              </span>
+              {activeSetLogs.length > 0 && (
                 <button
                   type="button"
                   onClick={() => void handleUndoLast()}
-                  className="px-4 min-h-[48px] rounded-lg border text-xs font-semibold"
-                  style={{
-                    borderColor: 'var(--outline)',
-                    color: 'var(--on-surface)',
-                  }}
+                  className="min-h-[34px] rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white/85"
                 >
-                  Desfazer
+                  Desfazer última
                 </button>
-              </section>
-            )}
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              {activeSetLogs.length === 0 ? (
+                <div
+                  data-gl-glass="card"
+                  className="frosted-card p-3.5 text-center text-[13px] text-[var(--text-subtle)]"
+                >
+                  Nenhuma série registrada neste exercício ainda.
+                </div>
+              ) : (
+                activeSetLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    data-gl-glass="card"
+                    className="frosted-card flex items-center justify-between px-4 py-3"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="h-3.5 w-3.5"
+                        >
+                          <path d="M5 13l4 4L19 7" />
+                        </svg>
+                      </span>
+                      <span className="text-[13px] font-semibold text-white">
+                        Série {log.setIndex}
+                      </span>
+                    </div>
+                    <span className="num text-[15px] font-bold text-white">
+                      {formatDecimalPtBr(log.loadKg ?? 0)} kg × {log.reps ?? 0}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
           </>
+        ) : (
+          <div
+            data-gl-glass="card"
+            className="frosted-card p-4 text-sm text-[var(--text-muted)]"
+          >
+            Este treino não possui exercícios vinculados.
+          </div>
         )}
-      </main>
+      </div>
 
       {currentItem && (
-        <div
-          className="fixed bottom-0 inset-x-0 px-4 py-3 border-t"
-          style={{
-            backgroundColor: 'var(--surface)',
-            borderColor: 'var(--outline-var)',
-          }}
-        >
-          <div className="max-w-xl mx-auto">
+        <div className="fixed right-0 bottom-0 left-0 z-20 mx-auto max-w-[430px] px-[18px] pb-[max(20px,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            data-gl-glass="pill"
+            onClick={() => void handleConfirmSet()}
+            className="liquid-pill num flex min-h-[52px] w-full items-center justify-center px-5 text-[14px] font-semibold text-white"
+          >
+            Confirmar Série {nextSetIndex} · {formatDecimalPtBr(currentLoadKg)}{' '}
+            kg × {currentReps}
+          </button>
+        </div>
+      )}
+
+      <BottomSheet
+        open={confirmFinishOpen}
+        title={allActiveLogsCount === 0 ? 'Descartar treino' : 'Finalizar treino'}
+        onClose={() => setConfirmFinishOpen(false)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-[var(--text-secondary)]">
+            {allActiveLogsCount === 0
+              ? 'Nenhuma série foi registrada ainda. Deseja descartar esta sessão?'
+              : `Você registrou ${allActiveLogsCount} ${
+                  allActiveLogsCount === 1 ? 'série' : 'séries'
+                }. Deseja concluir o treino agora?`}
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={() => void handleConfirmSet()}
-              className="w-full min-h-[56px] rounded-xl px-4 text-base font-semibold flex items-center justify-center gap-2"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--on-primary)',
-              }}
+              onClick={() => setConfirmFinishOpen(false)}
+              className="min-h-[48px] rounded-full border border-white/20 bg-white/[0.06] text-sm font-semibold text-white"
             >
-              <span>Confirmar série</span>
-              <span className="num">{setLabelNum}</span>
-              <span>·</span>
-              <span className="num nowrap">
-                {formatDecimalPtBr(currentLoadKg)} kg × {currentReps}
-              </span>
+              Continuar
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleFinishWorkout()}
+              className={`min-h-[48px] rounded-full border text-sm font-semibold ${
+                allActiveLogsCount === 0
+                  ? 'border-[var(--danger)]/60 bg-[var(--danger)]/15 text-[var(--danger)]'
+                  : 'border-white/35 bg-white/15 text-white'
+              }`}
+            >
+              {allActiveLogsCount === 0 ? 'Descartar' : 'Concluir'}
             </button>
           </div>
         </div>
-      )}
+      </BottomSheet>
     </div>
   );
 }

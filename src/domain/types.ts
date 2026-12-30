@@ -1,4 +1,4 @@
-import type { ThemeMode } from '../theme';
+export type ThemeMode = 'system' | 'dark' | 'light';
 
 export type Modality = 'strength' | 'calisthenics' | 'running';
 

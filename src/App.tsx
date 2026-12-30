@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
+import { BottomNav, type AppTab } from './components/BottomNav';
+import { ForgeLogoMark } from './components/ForgeIcons';
+import { LiquidGlassBackdrop } from './components/LiquidGlassBackdrop';
 import { db, getOrCreateAppMeta, startSessionFromTemplate } from './db/database';
 import { evaluateBackupReminder } from './domain/backup';
 import type { WorkoutTemplate } from './domain/types';
@@ -10,16 +13,9 @@ import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutsPage } from './pages/WorkoutsPage';
-import {
-  applyTheme,
-  getInitialThemeMode,
-  subscribeSystemTheme,
-} from './theme';
-
-type Tab = 'workouts' | 'exercises' | 'history' | 'settings';
 
 interface NavState {
-  tab: Tab;
+  tab: AppTab;
   inWorkoutView: boolean;
   historyExerciseId: number | null;
 }
@@ -31,14 +27,16 @@ const DEFAULT_NAV: NavState = {
 };
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('workouts');
+  const [tab, setTab] = useState<AppTab>('workouts');
   const [historyExerciseId, setHistoryExerciseId] = useState<number | null>(null);
   const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
   const [isUpdatingSw, setIsUpdatingSw] = useState<boolean>(false);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
   const lastAutoOpenedSessionIdRef = useRef<number | null>(null);
   const navRef = useRef<NavState>(DEFAULT_NAV);
   const activeSessionRef = useRef<boolean>(false);
   const swRegRef = useRef<ServiceWorkerRegistration | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -54,7 +52,6 @@ export default function App() {
     [],
     undefined
   );
-  const activeTheme = appMeta?.theme ?? getInitialThemeMode();
   const backupReminder = evaluateBackupReminder(appMeta, completedSessionsCount);
 
   activeSessionRef.current = Boolean(activeSession);
@@ -83,13 +80,15 @@ export default function App() {
 
     const handlePopState = (event: PopStateEvent) => {
       const raw = event.state as NavState | null;
-      const target: NavState = raw && typeof raw === 'object' && 'tab' in raw
-        ? {
-            tab: raw.tab,
-            inWorkoutView: Boolean(raw.inWorkoutView) && activeSessionRef.current,
-            historyExerciseId: raw.historyExerciseId ?? null,
-          }
-        : DEFAULT_NAV;
+      const target: NavState =
+        raw && typeof raw === 'object' && 'tab' in raw
+          ? {
+              tab: raw.tab,
+              inWorkoutView:
+                Boolean(raw.inWorkoutView) && activeSessionRef.current,
+              historyExerciseId: raw.historyExerciseId ?? null,
+            }
+          : DEFAULT_NAV;
 
       navRef.current = target;
       setTab(target.tab);
@@ -102,7 +101,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeSession?.id && lastAutoOpenedSessionIdRef.current !== activeSession.id) {
+    if (
+      activeSession?.id &&
+      lastAutoOpenedSessionIdRef.current !== activeSession.id
+    ) {
       lastAutoOpenedSessionIdRef.current = activeSession.id;
       const next: NavState = {
         tab: navRef.current.tab,
@@ -140,12 +142,16 @@ export default function App() {
 
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible' && !activeSessionRef.current) {
+      if (
+        document.visibilityState === 'visible' &&
+        !activeSessionRef.current
+      ) {
         void swRegRef.current?.update().catch(() => undefined);
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
   async function handleApplyUpdate() {
@@ -197,14 +203,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    applyTheme(activeTheme);
-    if (activeTheme !== 'system') return;
-    return subscribeSystemTheme(() => {
-      applyTheme('system');
-    });
-  }, [activeTheme]);
-
-  useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
     window.addEventListener('online', handleOnline);
@@ -238,6 +236,16 @@ export default function App() {
     }
   }
 
+  function showBriefStatus() {
+    const msg = isOnline
+      ? 'Online · Dados locais sincronizados'
+      : 'Modo Offline ativo · Dados locais';
+    setStatusToast(msg);
+    window.setTimeout(() => {
+      setStatusToast((cur) => (cur === msg ? null : cur));
+    }, 2200);
+  }
+
   if (activeSession && inWorkoutView) {
     return (
       <ActiveWorkoutPage
@@ -249,56 +257,66 @@ export default function App() {
 
   return (
     <div
-      className="flex min-h-screen w-full flex-col"
-      style={{ backgroundColor: 'var(--surface)', color: 'var(--on-surface)' }}
+      ref={shellRef}
+      className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-hidden"
+      style={{ backgroundColor: 'var(--bg-obsidian)', color: 'var(--text-primary)' }}
     >
-      <div className="mx-auto flex w-full max-w-[420px] flex-1 flex-col gap-4 px-4 pt-5 pb-24">
-        <header
-          className="flex items-center justify-between border-b pb-4"
-          style={{ borderColor: 'var(--outline-var)' }}
-        >
-          <div className="flex items-center gap-3">
-            <svg
-              width="28"
-              height="28"
-              viewBox="0 0 64 64"
-              fill="none"
-              aria-hidden="true"
-              style={{ color: 'var(--on-surface)' }}
-            >
-              <rect x="29.5" y="10" width="5" height="44" fill="currentColor" />
-              <path d="M10 14H20L26 32L20 50H10L17 32L10 14Z" fill="currentColor" />
-              <path d="M54 14H44L38 32L44 50H54L47 32L54 14Z" fill="currentColor" />
-            </svg>
-            <span className="text-[22px] font-semibold tracking-[-0.02em]">Forge</span>
+      <LiquidGlassBackdrop
+        containerRef={shellRef}
+        refreshKey={`${tab}-${Boolean(needRefresh)}-${Boolean(backupReminder.shouldWarn)}-${Boolean(activeSession)}`}
+      />
+
+      {statusToast && (
+        <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/20 bg-[#121613]/95 px-4 py-2 text-xs font-semibold whitespace-nowrap text-white shadow-xl backdrop-blur-md">
+          {statusToast}
+        </div>
+      )}
+
+      <div className="relative z-[2] flex flex-1 flex-col gap-4 px-[18px] pt-[max(20px,env(safe-area-inset-top))] pb-28">
+        <header className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <ForgeLogoMark className="h-6 w-6" />
+            <span className="text-[24px] leading-[1.15] font-bold tracking-[-0.025em] text-white">
+              Forge
+            </span>
           </div>
 
-          <span
-            className="rounded-md px-2.5 py-1 text-xs font-semibold"
-            style={{
-              backgroundColor: 'var(--surface-high)',
-              color: isOnline ? 'var(--secondary)' : 'var(--tertiary)',
-            }}
+          <button
+            type="button"
+            onClick={showBriefStatus}
+            data-gl-glass="circle"
+            aria-label={isOnline ? 'Status: Online' : 'Status: Offline'}
+            className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white"
           >
-            {isOnline ? 'Online' : 'Offline'}
-          </span>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="h-5 w-5"
+            >
+              <circle cx="12" cy="8" r="3.6" />
+              <path d="M5.5 19.5c1.3-3 3.7-4.5 6.5-4.5s5.2 1.5 6.5 4.5" />
+            </svg>
+          </button>
         </header>
 
         {needRefresh && !activeSession && (
           <div
-            className="flex items-center justify-between gap-3 rounded-xl border p-3"
-            style={{
-              backgroundColor: 'var(--tertiary-container)',
-              color: 'var(--on-tertiary-container)',
-              borderColor: 'var(--outline)',
-            }}
+            data-gl-glass="card"
+            className="frosted-card flex items-center justify-between gap-3 p-3.5"
           >
-            <span className="text-sm font-medium">Nova versão disponível.</span>
+            <span className="text-sm font-medium text-white">
+              Nova versão disponível.
+            </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setNeedRefresh(false)}
-                className="min-h-[48px] rounded-xl px-3 text-sm font-semibold"
+                className="min-h-[42px] rounded-full px-3 text-xs font-semibold text-white/70 hover:text-white"
               >
                 Depois
               </button>
@@ -306,8 +324,8 @@ export default function App() {
                 type="button"
                 disabled={isUpdatingSw}
                 onClick={() => void handleApplyUpdate()}
-                className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold disabled:opacity-60"
-                style={{ borderColor: 'currentColor' }}
+                data-gl-glass="pill"
+                className="liquid-pill min-h-[42px] px-4 text-xs font-semibold text-white disabled:opacity-60"
               >
                 {isUpdatingSw ? 'Atualizando...' : 'Atualizar'}
               </button>
@@ -317,16 +335,15 @@ export default function App() {
 
         {backupReminder.shouldWarn && !activeSession && tab !== 'settings' && (
           <div
-            className="flex items-center justify-between gap-3 rounded-xl border p-3"
-            style={{
-              backgroundColor: 'var(--tertiary-container)',
-              color: 'var(--on-tertiary-container)',
-              borderColor: 'var(--tertiary)',
-            }}
+            data-gl-glass="card"
+            className="frosted-card flex items-center justify-between gap-3 p-3.5"
           >
-            <span className="text-xs font-medium">{backupReminder.reason}</span>
+            <span className="text-xs leading-snug font-medium text-[var(--text-secondary)]">
+              {backupReminder.reason}
+            </span>
             <button
               type="button"
+              data-gl-glass="pill"
               onClick={() =>
                 navigate({
                   tab: 'settings',
@@ -334,10 +351,9 @@ export default function App() {
                   historyExerciseId: null,
                 })
               }
-              className="min-h-[48px] shrink-0 rounded-xl border px-3 text-xs font-semibold"
-              style={{ borderColor: 'currentColor' }}
+              className="liquid-pill min-h-[42px] shrink-0 px-4 text-xs font-semibold text-white"
             >
-              Fazer backup
+              Backup
             </button>
           </div>
         )}
@@ -346,7 +362,11 @@ export default function App() {
           {tab === 'workouts' && (
             <WorkoutsPage
               onGoToExercises={() =>
-                navigate({ tab: 'exercises', inWorkoutView: false, historyExerciseId: null })
+                navigate({
+                  tab: 'exercises',
+                  inWorkoutView: false,
+                  historyExerciseId: null,
+                })
               }
               activeSession={activeSession}
               onStartWorkout={(tpl) => void handleStartWorkout(tpl)}
@@ -374,7 +394,11 @@ export default function App() {
             <HistoryPage
               initialExerciseId={historyExerciseId}
               onGoToExercises={() =>
-                navigate({ tab: 'exercises', inWorkoutView: false, historyExerciseId: null })
+                navigate({
+                  tab: 'exercises',
+                  inWorkoutView: false,
+                  historyExerciseId: null,
+                })
               }
             />
           )}
@@ -387,52 +411,17 @@ export default function App() {
         </main>
       </div>
 
-      <nav
-        aria-label="Navegação principal"
-        className="fixed right-0 bottom-0 left-0 border-t"
-        style={{
-          backgroundColor: 'var(--surface-low)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
-        <div className="mx-auto grid max-w-[420px] grid-cols-4 px-1 py-1.5">
-          {(
-            [
-              ['workouts', 'Treinos'],
-              ['exercises', 'Exercícios'],
-              ['history', 'Histórico'],
-              ['settings', 'Ajustes'],
-            ] as const
-          ).map(([id, label]) => {
-            const active = tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() =>
-                  navigate({
-                    tab: id,
-                    inWorkoutView: false,
-                    historyExerciseId: id === 'history' ? historyExerciseId : null,
-                  })
-                }
-                aria-current={active ? 'page' : undefined}
-                className="flex min-h-[48px] items-center justify-center text-xs font-semibold"
-                style={{ color: active ? 'var(--on-surface)' : 'var(--on-surface-var)' }}
-              >
-                <span
-                  className="rounded-full px-2.5 py-1.5 whitespace-nowrap"
-                  style={{
-                    backgroundColor: active ? 'var(--surface-high)' : 'transparent',
-                  }}
-                >
-                  {label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <BottomNav
+        activeTab={tab}
+        onSelectTab={(nextTab) =>
+          navigate({
+            tab: nextTab,
+            inWorkoutView: false,
+            historyExerciseId:
+              nextTab === 'history' ? historyExerciseId : null,
+          })
+        }
+      />
     </div>
   );
 }

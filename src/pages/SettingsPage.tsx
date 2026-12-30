@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { ForgeLogoMark } from '../components/ForgeIcons';
 import {
   db,
   exportAllBackupData,
   markBackupCompleted,
   replaceAllDataFromBackup,
   requestPersistentStorage,
-  saveThemePreference,
   saveWakeLockPreference,
 } from '../db/database';
 import {
@@ -21,7 +21,6 @@ import {
   shareOrDownloadBackupTxt,
   type BackupShareOutcome,
 } from '../services/backupIO';
-import type { ThemeMode } from '../theme';
 
 export type UpdateCheckResult = 'update_found' | 'up_to_date' | 'unavailable';
 
@@ -38,18 +37,22 @@ export function SettingsPage({
   const completedSessionsCount = useLiveQuery(
     () => db.sessions.where('status').equals('completed').count(),
     [],
-    0,
+    0
   );
-  const themeMode: ThemeMode = appMeta?.theme ?? 'system';
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [shareOutcome, setShareOutcome] = useState<BackupShareOutcome | null>(null);
+  const [shareOutcome, setShareOutcome] = useState<BackupShareOutcome | null>(
+    null
+  );
   const [exporting, setExporting] = useState(false);
 
-  const [pendingBackup, setPendingBackup] = useState<ForgeBackupFile | null>(null);
+  const [pendingBackup, setPendingBackup] = useState<ForgeBackupFile | null>(
+    null
+  );
   const [importError, setImportError] = useState<string | null>(null);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
-  const [safetyOutcome, setSafetyOutcome] = useState<BackupShareOutcome | null>(null);
+  const [safetyOutcome, setSafetyOutcome] =
+    useState<BackupShareOutcome | null>(null);
   const [safetyConfirmed, setSafetyConfirmed] = useState(false);
   const [importing, setImporting] = useState(false);
 
@@ -58,6 +61,7 @@ export function SettingsPage({
   >(null);
 
   const reminder = evaluateBackupReminder(appMeta, completedSessionsCount);
+  const wakeLockOn = Boolean(appMeta?.wakeLockEnabled);
 
   async function handleExportBackup() {
     if (exporting) return;
@@ -67,7 +71,10 @@ export function SettingsPage({
       const backupFile = buildBackupFile(data);
       const result = await shareOrDownloadBackupTxt(backupFile);
       setShareOutcome(result);
-      if (result.status === 'shared' || result.status === 'downloaded_fallback') {
+      if (
+        result.status === 'shared' ||
+        result.status === 'downloaded_fallback'
+      ) {
         await markBackupCompleted();
       }
     } finally {
@@ -84,7 +91,7 @@ export function SettingsPage({
   }
 
   async function handleSelectImportFile(
-    e: React.ChangeEvent<HTMLInputElement>,
+    e: React.ChangeEvent<HTMLInputElement>
   ) {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -97,7 +104,7 @@ export function SettingsPage({
 
     if (hasActiveSession) {
       setImportError(
-        'Conclua ou descarte o treino em andamento antes de importar um backup.',
+        'Conclua ou descarte o treino em andamento antes de importar um backup.'
       );
       return;
     }
@@ -123,14 +130,10 @@ export function SettingsPage({
     const safetyFile = buildBackupFile(data);
     const result = await shareOrDownloadBackupTxt(
       safetyFile,
-      'forge-backup-seguranca',
+      'forge-backup-seguranca'
     );
     setSafetyOutcome(result);
-    if (result.status === 'shared') {
-      setSafetyConfirmed(true);
-    } else {
-      setSafetyConfirmed(false);
-    }
+    setSafetyConfirmed(result.status === 'shared');
   }
 
   function handleCancelImport() {
@@ -149,7 +152,7 @@ export function SettingsPage({
     try {
       await replaceAllDataFromBackup(pendingBackup.data);
       setImportSuccess(
-        `Dados restaurados (${pendingBackup.data.exercises.length} exercícios, ${pendingBackup.data.sessions.length} sessões).`,
+        `Dados restaurados (${pendingBackup.data.exercises.length} exercícios, ${pendingBackup.data.sessions.length} sessões).`
       );
       setPendingBackup(null);
       setSafetyOutcome(null);
@@ -158,7 +161,7 @@ export function SettingsPage({
       setImportError(
         err instanceof Error
           ? err.message
-          : 'Erro ao restaurar os dados no aparelho.',
+          : 'Erro ao restaurar os dados no aparelho.'
       );
     } finally {
       setImporting(false);
@@ -176,237 +179,122 @@ export function SettingsPage({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <section
-        className="rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
-        <h2 className="mb-3 text-base font-semibold">Tema do aparelho</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {(
-            [
-              ['system', 'Sistema'],
-              ['dark', 'Escuro'],
-              ['light', 'Claro'],
-            ] as const
-          ).map(([mode, label]) => {
-            const active = themeMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => void saveThemePreference(mode)}
-                aria-pressed={active}
-                className="min-h-[48px] rounded-xl border text-sm font-semibold transition-colors"
-                style={{
-                  backgroundColor: active ? 'var(--primary-container)' : 'transparent',
-                  color: active ? 'var(--on-primary-container)' : 'var(--on-surface)',
-                  borderColor: active ? 'var(--primary)' : 'var(--outline)',
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+    <div className="flex flex-col gap-3">
+      <h1 className="text-[19px] font-bold tracking-[-0.02em] text-white">
+        Ajustes
+      </h1>
+
+      <section data-gl-glass="card" className="frosted-card p-[18px]">
+        <div className="mb-3 text-[11px] font-semibold tracking-[0.06em] text-[var(--text-muted)] uppercase">
+          Treino
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[15px] font-semibold text-white">
+              Manter tela ligada
+            </div>
+            <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
+              Evita bloqueio durante o treino ativo (Wake Lock)
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={wakeLockOn}
+            aria-label="Alternar manter tela ligada"
+            onClick={() => void saveWakeLockPreference(!wakeLockOn)}
+            className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors ${
+              wakeLockOn
+                ? 'border-white/50 bg-white/30'
+                : 'border-white/20 bg-white/15'
+            }`}
+          >
+            <span
+              className={`absolute top-[3px] left-[3px] h-5 w-5 rounded-full bg-white transition-transform ${
+                wakeLockOn ? 'translate-x-5 shadow-[0_0_8px_rgba(255,255,255,0.7)]' : ''
+              }`}
+            />
+          </button>
         </div>
       </section>
 
-      <section
-        className="rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
+      <section data-gl-glass="card" className="frosted-card p-[18px]">
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Armazenamento local</h2>
-          <span
-            className="rounded-md px-2.5 py-1 text-xs font-semibold"
-            style={{
-              backgroundColor: 'var(--surface-high)',
-              color: appMeta?.storagePersisted ? 'var(--secondary)' : 'var(--tertiary)',
-            }}
-          >
-            {appMeta?.storagePersisted ? 'Persistente' : 'Padrão'}
+          <span className="text-[11px] font-semibold tracking-[0.06em] text-[var(--text-muted)] uppercase">
+            Dados & Backup
           </span>
-        </div>
-        <p className="mb-3 text-sm" style={{ color: 'var(--on-surface-var)' }}>
-          Banco local <span className="num">forge_app_db</span> no aparelho.
-        </p>
-        <button
-          type="button"
-          onClick={() => void requestPersistentStorage()}
-          className="min-h-[48px] w-full rounded-xl border px-4 text-sm font-semibold"
-          style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
-        >
-          Solicitar armazenamento persistente
-        </button>
-      </section>
-
-      <section
-        className="rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Tela ativa no treino</h2>
-          <span
-            className="rounded-md px-2.5 py-1 text-xs font-semibold"
-            style={{
-              backgroundColor: 'var(--surface-high)',
-              color: appMeta?.wakeLockEnabled ? 'var(--secondary)' : 'var(--on-surface-var)',
-            }}
-          >
-            {appMeta?.wakeLockEnabled ? 'Ativo' : 'Desligado'}
-          </span>
-        </div>
-        <p className="mb-3 text-sm" style={{ color: 'var(--on-surface-var)' }}>
-          Mantém a tela acesa durante o treino (Wake Lock) e readquire ao voltar para o app.
-        </p>
-        <button
-          type="button"
-          aria-pressed={Boolean(appMeta?.wakeLockEnabled)}
-          onClick={() => void saveWakeLockPreference(!appMeta?.wakeLockEnabled)}
-          className="min-h-[48px] w-full rounded-xl border px-4 text-sm font-semibold"
-          style={{
-            backgroundColor: appMeta?.wakeLockEnabled
-              ? 'var(--primary-container)'
-              : 'transparent',
-            borderColor: appMeta?.wakeLockEnabled ? 'var(--primary)' : 'var(--outline)',
-            color: appMeta?.wakeLockEnabled
-              ? 'var(--on-primary-container)'
-              : 'var(--on-surface)',
-          }}
-        >
-          {appMeta?.wakeLockEnabled ? 'Desativar tela ativa' : 'Manter tela acesa no treino'}
-        </button>
-      </section>
-
-      <section
-        className="rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: reminder.shouldWarn ? 'var(--tertiary)' : 'var(--outline-var)',
-        }}
-      >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Backup e restauração</h2>
-          <span
-            className="rounded-md px-2.5 py-1 text-xs font-semibold"
-            style={{
-              backgroundColor: reminder.shouldWarn
-                ? 'var(--tertiary-container)'
-                : 'var(--surface-high)',
-              color: reminder.shouldWarn
-                ? 'var(--on-tertiary-container)'
-                : 'var(--on-surface-var)',
-            }}
-          >
-            {reminder.shouldWarn ? 'Backup recomendado' : 'Em dia'}
+          <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+            {appMeta?.storagePersisted ? 'Armazenamento persistente' : 'Padrão'}
           </span>
         </div>
 
-        <p className="mb-3 text-sm" style={{ color: 'var(--on-surface-var)' }}>
+        <p className="mb-3 text-[13px] text-[var(--text-muted)]">
           {appMeta?.lastBackupAt ? (
             <>
-              Último backup em{' '}
-              <span className="num">{formatShortDatePtBr(appMeta.lastBackupAt)}</span> ·{' '}
+              Último backup:{' '}
+              <span className="num font-semibold text-white">
+                {formatShortDatePtBr(appMeta.lastBackupAt)}
+              </span>{' '}
+              · Sessões desde então:{' '}
+              <span className="num text-white">
+                {appMeta.sessionsSinceLastBackup ?? 0}
+              </span>
             </>
           ) : (
-            'Nenhum backup realizado ainda · '
+            'Nenhum backup realizado ainda.'
           )}
-          <span className="num">{appMeta?.sessionsSinceLastBackup ?? 0}</span>{' '}
-          {(appMeta?.sessionsSinceLastBackup ?? 0) === 1
-            ? 'treino desde o último'
-            : 'treinos desde o último'}
-          .
         </p>
 
-        {reminder.shouldWarn && reminder.reason && (
-          <p
-            className="mb-3 rounded-xl border px-3 py-2 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--tertiary-container)',
-              borderColor: 'var(--tertiary)',
-              color: 'var(--on-tertiary-container)',
-            }}
-          >
-            {reminder.reason} Exporte uma cópia para o Drive ou aparelho.
+        {reminder.shouldWarn && (
+          <p className="mb-3 rounded-xl bg-white/[0.05] px-3 py-2 text-xs text-[var(--text-secondary)]">
+            {reminder.reason}
           </p>
         )}
 
-        <div className="flex flex-col gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
             disabled={exporting}
+            data-gl-glass="pill"
             onClick={() => void handleExportBackup()}
-            className="min-h-[56px] w-full rounded-[14px] px-4 text-[15px] font-semibold disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--primary)',
-              color: 'var(--on-primary)',
-            }}
+            className="liquid-pill min-h-[48px] text-[14px] font-semibold text-white disabled:opacity-50"
           >
-            {exporting
-              ? 'Gerando backup...'
-              : 'Exportar / compartilhar backup (.txt)'}
+            {exporting ? 'Gerando...' : 'Exportar'}
           </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".txt,.json,text/plain,application/json"
-            onChange={(e) => void handleSelectImportFile(e)}
-            className="hidden"
-          />
           <button
             type="button"
+            disabled={hasActiveSession}
+            data-gl-glass="pill"
             onClick={() => fileInputRef.current?.click()}
-            className="min-h-[48px] w-full rounded-xl border px-4 text-sm font-semibold"
-            style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
+            className="liquid-pill min-h-[48px] text-[14px] font-semibold text-white disabled:opacity-50"
           >
-            Importar backup (.txt ou .json)
+            Importar
           </button>
         </div>
 
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".txt,.json,text/plain,application/json"
+          onChange={(e) => void handleSelectImportFile(e)}
+          className="hidden"
+        />
+
         {shareOutcome && (
-          <div
-            className="mt-3 rounded-xl border p-3 text-sm"
-            style={{
-              backgroundColor: 'var(--surface-low)',
-              borderColor: 'var(--outline-var)',
-            }}
-          >
-            {shareOutcome.status === 'shared' && (
-              <p style={{ color: 'var(--secondary)' }}>
-                Backup compartilhado: <span className="num">{shareOutcome.fileName}</span>.
-              </p>
-            )}
+          <div className="mt-3 rounded-2xl bg-white/[0.05] p-3 text-xs text-[var(--text-secondary)]">
+            {shareOutcome.status === 'shared' &&
+              'Backup compartilhado com sucesso.'}
+            {shareOutcome.status === 'downloaded_fallback' &&
+              `Backup baixado (${shareOutcome.fileName}).`}
             {shareOutcome.status === 'cancelled' && (
-              <p style={{ color: 'var(--tertiary)' }}>Compartilhamento cancelado.</p>
-            )}
-            {shareOutcome.status === 'downloaded_fallback' && (
-              <p style={{ color: 'var(--on-surface)' }}>
-                Backup salvo no aparelho como{' '}
-                <span className="num">{shareOutcome.fileName}</span>.
-              </p>
-            )}
-            {shareOutcome.status === 'error' && (
               <div className="flex flex-col gap-2">
-                <p style={{ color: 'var(--error)' }}>
-                  Falha ao compartilhar: {shareOutcome.message}
-                </p>
+                <span>Compartilhamento cancelado.</span>
                 <button
                   type="button"
                   onClick={handleFallbackDownload}
-                  className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold"
-                  style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
+                  className="text-left font-semibold text-white underline"
                 >
-                  Baixar .txt no aparelho
+                  Baixar arquivo .txt no aparelho
                 </button>
               </div>
             )}
@@ -414,127 +302,49 @@ export function SettingsPage({
         )}
 
         {importError && (
-          <div
-            role="alert"
-            className="mt-3 rounded-xl border p-3 text-sm font-medium"
-            style={{
-              backgroundColor: 'var(--surface-low)',
-              borderColor: 'var(--error)',
-              color: 'var(--error)',
-            }}
-          >
+          <p className="mt-3 text-xs font-medium text-[var(--danger)]">
             {importError}
-          </div>
+          </p>
         )}
-
         {importSuccess && (
-          <div
-            className="mt-3 rounded-xl border p-3 text-sm font-medium"
-            style={{
-              backgroundColor: 'var(--surface-low)',
-              borderColor: 'var(--secondary)',
-              color: 'var(--secondary)',
-            }}
-          >
-            {importSuccess}
-          </div>
+          <p className="mt-3 text-xs font-medium text-white">{importSuccess}</p>
         )}
 
         {pendingBackup && (
-          <div
-            className="mt-3 flex flex-col gap-3 rounded-xl border p-3.5"
-            style={{
-              backgroundColor: 'var(--surface-low)',
-              borderColor: 'var(--outline)',
-            }}
-          >
-            <div>
-              <h3 className="text-sm font-semibold">Confirmar restauração</h3>
-              <p className="mt-1 text-xs" style={{ color: 'var(--on-surface-var)' }}>
-                Arquivo de{' '}
-                <span className="num">
-                  {formatShortDatePtBr(pendingBackup.exportedAt)}
-                </span>
-                :{' '}
-                <span className="num">
-                  {pendingBackup.data.exercises.length}
-                </span>{' '}
-                exercícios ·{' '}
-                <span className="num">
-                  {pendingBackup.data.workoutTemplates.length}
-                </span>{' '}
-                treinos ·{' '}
-                <span className="num">{pendingBackup.data.sessions.length}</span>{' '}
-                sessões ·{' '}
-                <span className="num">{pendingBackup.data.setLogs.length}</span>{' '}
-                séries.
-              </p>
+          <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-white/[0.06] p-3.5 text-xs">
+            <div className="font-semibold text-white">
+              Backup pronto para restaurar
             </div>
-
+            <div className="num text-[var(--text-muted)]">
+              {pendingBackup.data.exercises.length} exercícios ·{' '}
+              {pendingBackup.data.workoutTemplates.length} treinos ·{' '}
+              {pendingBackup.data.sessions.length} sessões ·{' '}
+              {pendingBackup.data.setLogs.length} séries
+            </div>
+            <p className="m-0 text-[var(--text-secondary)]">
+              Antes de substituir os dados atuais, gere um backup de segurança:
+            </p>
             <button
               type="button"
               onClick={() => void handleSafetyBackup()}
-              className="min-h-[48px] w-full rounded-xl border px-3 text-sm font-semibold"
-              style={{
-                borderColor: 'var(--outline)',
-                color: 'var(--on-surface)',
-              }}
+              className="min-h-[44px] w-full rounded-full border border-white/25 bg-white/10 text-xs font-semibold text-white"
             >
-              1. Salvar backup de segurança antes de substituir
+              1. Gerar backup de segurança
             </button>
-
-            {safetyOutcome?.status === 'cancelled' && (
-              <p className="text-xs font-medium" style={{ color: 'var(--error)' }}>
-                Backup de segurança cancelado. A substituição foi bloqueada para
-                proteger seus dados.
-              </p>
-            )}
-
-            {safetyOutcome?.status === 'error' && (
-              <p className="text-xs font-medium" style={{ color: 'var(--error)' }}>
-                Falha no backup de segurança ({safetyOutcome.message}). Nada foi
-                substituído.
-              </p>
-            )}
-
-            {safetyOutcome?.status === 'downloaded_fallback' && (
-              <label
-                className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-xs"
-                style={{
-                  borderColor: 'var(--outline-var)',
-                  color: 'var(--on-surface)',
-                }}
+            {safetyOutcome && !safetyConfirmed && (
+              <button
+                type="button"
+                onClick={() => setSafetyConfirmed(true)}
+                className="text-left font-semibold text-white underline"
               >
-                <input
-                  type="checkbox"
-                  checked={safetyConfirmed}
-                  onChange={(e) => setSafetyConfirmed(e.target.checked)}
-                  className="mt-0.5 h-5 w-5 shrink-0"
-                />
-                <span>
-                  Confirmo que o arquivo{' '}
-                  <span className="num">{safetyOutcome.fileName}</span> foi salvo no
-                  aparelho ou Drive.
-                </span>
-              </label>
+                Confirmar que salvei o backup de segurança
+              </button>
             )}
-
-            {safetyOutcome?.status === 'shared' && (
-              <p className="text-xs font-medium" style={{ color: 'var(--secondary)' }}>
-                Backup de segurança compartilhado ({' '}
-                <span className="num">{safetyOutcome.fileName}</span>).
-              </p>
-            )}
-
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleCancelImport}
-                className="min-h-[48px] flex-1 rounded-xl border px-3 text-sm font-semibold"
-                style={{
-                  borderColor: 'var(--outline-var)',
-                  color: 'var(--on-surface-var)',
-                }}
+                className="min-h-[44px] rounded-full border border-white/20 text-xs font-semibold text-white/80"
               >
                 Cancelar
               </button>
@@ -542,62 +352,56 @@ export function SettingsPage({
                 type="button"
                 disabled={!safetyConfirmed || importing}
                 onClick={() => void handleConfirmRestore()}
-                className="min-h-[48px] flex-1 rounded-xl border px-3 text-sm font-semibold disabled:opacity-40"
-                style={{
-                  borderColor: 'var(--error)',
-                  color: 'var(--error)',
-                }}
+                className="min-h-[44px] rounded-full border border-[var(--danger)]/60 bg-[var(--danger)]/15 text-xs font-semibold text-[var(--danger)] disabled:opacity-40"
               >
-                {importing ? 'Restaurando...' : '2. Substituir dados locais'}
+                {importing ? 'Restaurando...' : '2. Substituir tudo'}
               </button>
             </div>
           </div>
         )}
+
+        {!appMeta?.storagePersisted && (
+          <button
+            type="button"
+            onClick={() => void requestPersistentStorage()}
+            className="mt-3 text-xs font-semibold text-[var(--text-muted)] underline hover:text-white"
+          >
+            Solicitar armazenamento persistente
+          </button>
+        )}
       </section>
 
-      <section
-        className="rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Versão do aplicativo</h2>
-          <span
-            className="num rounded-md px-2.5 py-1 text-xs font-semibold"
-            style={{
-              backgroundColor: 'var(--surface-high)',
-              color: 'var(--on-surface-var)',
-            }}
-          >
-            Build {__APP_BUILD_ID__}
-          </span>
+      <section data-gl-glass="card" className="frosted-card p-[18px]">
+        <div className="mb-3.5 flex items-center gap-3">
+          <ForgeLogoMark className="h-6 w-6" />
+          <div>
+            <div className="text-[16px] font-bold text-white">Forge</div>
+            <div className="num text-[12px] text-[var(--text-muted)]">
+              PWA Offline-first · {__APP_BUILD_ID__}
+            </div>
+          </div>
         </div>
+
         <button
           type="button"
+          data-gl-glass="pill"
           disabled={updateCheckStatus === 'checking'}
           onClick={() => void handleCheckUpdate()}
-          className="min-h-[48px] w-full rounded-xl border px-4 text-sm font-semibold disabled:opacity-60"
-          style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
+          className="liquid-pill min-h-[48px] w-full text-[14px] font-semibold text-white disabled:opacity-60"
         >
           {updateCheckStatus === 'checking'
             ? 'Verificando...'
-            : 'Verificar atualização'}
+            : 'Verificar atualizações'}
         </button>
-        {updateCheckStatus === 'update_found' && (
-          <p className="mt-2 text-xs font-medium" style={{ color: 'var(--tertiary)' }}>
-            Nova versão encontrada — toque em Atualizar no topo.
-          </p>
-        )}
-        {updateCheckStatus === 'up_to_date' && (
-          <p className="mt-2 text-xs font-medium" style={{ color: 'var(--secondary)' }}>
-            Você já está na versão mais recente.
-          </p>
-        )}
-        {updateCheckStatus === 'unavailable' && (
-          <p className="mt-2 text-xs" style={{ color: 'var(--on-surface-var)' }}>
-            Não foi possível verificar atualizações agora.
+
+        {updateCheckStatus && updateCheckStatus !== 'checking' && (
+          <p className="mt-2.5 text-center text-xs text-[var(--text-muted)]">
+            {updateCheckStatus === 'up_to_date' &&
+              'Você já está na versão mais recente.'}
+            {updateCheckStatus === 'update_found' &&
+              'Nova versão encontrada — toque em Atualizar no aviso acima.'}
+            {updateCheckStatus === 'unavailable' &&
+              'Service Worker indisponível neste ambiente.'}
           </p>
         )}
       </section>

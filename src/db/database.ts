@@ -8,7 +8,6 @@ import type {
   WorkoutItem,
   WorkoutTemplate,
 } from '../domain/types';
-import { applyTheme, getInitialThemeMode, type ThemeMode } from '../theme';
 
 export class ForgeAppDB extends Dexie {
   exercises!: Table<Exercise, number>;
@@ -37,7 +36,7 @@ export async function getOrCreateAppMeta(): Promise<AppMeta> {
 
   const initial: AppMeta = {
     id: 'default',
-    theme: getInitialThemeMode(),
+    theme: 'dark',
     wakeLockEnabled: false,
     sessionsSinceLastBackup: 0,
   };
@@ -58,12 +57,6 @@ export async function requestPersistentStorage(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export async function saveThemePreference(mode: ThemeMode): Promise<void> {
-  applyTheme(mode);
-  const meta = await getOrCreateAppMeta();
-  await db.appMeta.put({ ...meta, theme: mode });
 }
 
 export async function createExercise(input: {

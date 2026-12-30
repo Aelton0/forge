@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { BottomSheet } from '../components/BottomSheet';
 import {
   archiveExercise,
   createExercise,
@@ -11,7 +12,7 @@ import {
   formatDurationMmSs,
   parseDecimalPtBr,
 } from '../domain/format';
-import type { Exercise } from '../domain/types';
+import type { Exercise, SetLog } from '../domain/types';
 
 const LOAD_STEP_PRESETS = [1, 1.25, 2, 2.5, 5];
 const REST_PRESETS = [60, 90, 120, 180];
@@ -26,14 +27,34 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
     [],
     [] as Exercise[]
   );
+  const allLogs = useLiveQuery(() => db.setLogs.toArray(), [], [] as SetLog[]);
 
-  const [isEditing, setIsEditing] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState('');
   const [stepInput, setStepInput] = useState('2,5');
   const [restSec, setRestSec] = useState(90);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [confirmArchiveId, setConfirmArchiveId] = useState<number | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<Exercise | null>(null);
+
+  const prByExercise = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const log of allLogs) {
+      if (log.undoneAt || !log.loadKg) continue;
+      const cur = map.get(log.exerciseId) ?? 0;
+      if (log.loadKg > cur) {
+        map.set(log.exerciseId, log.loadKg);
+      }
+    }
+    return map;
+  }, [allLogs]);
+
+  const filteredExercises = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return exercises;
+    return exercises.filter((e) => e.name.toLowerCase().includes(q));
+  }, [exercises, search]);
 
   function openNew() {
     setEditingId(null);
@@ -41,7 +62,7 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
     setStepInput('2,5');
     setRestSec(90);
     setErrorMsg(null);
-    setIsEditing(true);
+    setSheetOpen(true);
   }
 
   function openEdit(ex: Exercise) {
@@ -50,7 +71,7 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
     setStepInput(formatDecimalPtBr(ex.defaultLoadStepKg));
     setRestSec(ex.defaultRestSec);
     setErrorMsg(null);
-    setIsEditing(true);
+    setSheetOpen(true);
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -79,247 +100,269 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
         defaultRestSec: restSec,
       });
     }
-    setIsEditing(false);
+    setSheetOpen(false);
     setEditingId(null);
   }
 
-  if (isEditing) {
-    return (
-      <form
-        onSubmit={handleSave}
-        className="flex flex-col gap-4 rounded-2xl border p-4"
-        style={{
-          backgroundColor: 'var(--surface-card)',
-          borderColor: 'var(--outline-var)',
-        }}
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">
-            {editingId !== null ? 'Editar exercício' : 'Novo exercício'}
-          </h2>
-          <button
-            type="button"
-            onClick={() => setIsEditing(false)}
-            className="min-h-[48px] rounded-xl px-3 text-sm font-semibold"
-            style={{ color: 'var(--on-surface-var)' }}
-          >
-            Cancelar
-          </button>
-        </div>
-
-        <label className="flex flex-col gap-1.5 text-sm">
-          <span style={{ color: 'var(--on-surface-var)' }}>Nome do exercício</span>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Ex.: Agachamento Livre"
-            className="min-h-[48px] rounded-xl border px-3 text-base outline-none"
-            style={{
-              backgroundColor: 'var(--surface-low)',
-              borderColor: 'var(--outline)',
-              color: 'var(--on-surface)',
-            }}
-          />
-        </label>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-sm" style={{ color: 'var(--on-surface-var)' }}>
-            Incremento de carga (<span className="num">kg</span>)
-          </span>
-          <div className="grid grid-cols-5 gap-1.5">
-            {LOAD_STEP_PRESETS.map((preset) => {
-              const formatted = formatDecimalPtBr(preset);
-              const active = parseDecimalPtBr(stepInput) === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setStepInput(formatted)}
-                  className="num min-h-[48px] rounded-xl border text-sm font-semibold"
-                  style={{
-                    backgroundColor: active ? 'var(--primary-container)' : 'transparent',
-                    color: active ? 'var(--on-primary-container)' : 'var(--on-surface)',
-                    borderColor: active ? 'var(--primary)' : 'var(--outline)',
-                  }}
-                >
-                  {formatted}
-                </button>
-              );
-            })}
-          </div>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={stepInput}
-            onChange={(e) => setStepInput(e.target.value)}
-            aria-label="Incremento personalizado em kg"
-            className="num min-h-[48px] rounded-xl border px-3 text-base outline-none"
-            style={{
-              backgroundColor: 'var(--surface-low)',
-              borderColor: 'var(--outline)',
-              color: 'var(--on-surface)',
-            }}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <span className="text-sm" style={{ color: 'var(--on-surface-var)' }}>
-            Descanso padrão
-          </span>
-          <div className="grid grid-cols-4 gap-2">
-            {REST_PRESETS.map((sec) => {
-              const active = restSec === sec;
-              return (
-                <button
-                  key={sec}
-                  type="button"
-                  onClick={() => setRestSec(sec)}
-                  className="num min-h-[48px] rounded-xl border text-sm font-semibold"
-                  style={{
-                    backgroundColor: active ? 'var(--primary-container)' : 'transparent',
-                    color: active ? 'var(--on-primary-container)' : 'var(--on-surface)',
-                    borderColor: active ? 'var(--primary)' : 'var(--outline)',
-                  }}
-                >
-                  {formatDurationMmSs(sec)}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {errorMsg && (
-          <p className="text-sm font-medium" style={{ color: 'var(--error)' }}>
-            {errorMsg}
-          </p>
-        )}
-
-        <button
-          type="submit"
-          className="min-h-[56px] w-full rounded-[14px] px-4 text-[15px] font-semibold"
-          style={{
-            backgroundColor: 'var(--primary)',
-            color: 'var(--on-primary)',
-          }}
-        >
-          Salvar exercício
-        </button>
-      </form>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3.5">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Exercícios</h2>
-        <span className="num text-xs" style={{ color: 'var(--on-surface-var)' }}>
-          {exercises.length}
-        </span>
+        <h1 className="text-[19px] font-bold tracking-[-0.02em] text-white">
+          Exercícios
+        </h1>
+        <button
+          type="button"
+          data-gl-glass="circle"
+          onClick={openNew}
+          aria-label="Novo exercício"
+          title="Novo exercício"
+          className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            className="h-[18px] w-[18px]"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
       </div>
 
-      {exercises.length === 0 ? (
-        <div
-          className="rounded-2xl border p-4 text-sm"
-          style={{
-            backgroundColor: 'var(--surface-card)',
-            borderColor: 'var(--outline-var)',
-            color: 'var(--on-surface-var)',
-          }}
+      <div
+        data-gl-glass="frosted"
+        className="frosted-tile flex min-h-[46px] items-center gap-2.5 rounded-full px-4"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
         >
-          Nenhum exercício cadastrado ainda. Comece adicionando os exercícios de musculação que você usa.
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar exercício..."
+          className="w-full bg-transparent text-sm text-white outline-none placeholder:text-[var(--text-subtle)]"
+        />
+      </div>
+
+      {filteredExercises.length === 0 ? (
+        <div
+          data-gl-glass="card"
+          className="frosted-card p-4 text-sm text-[var(--text-muted)]"
+        >
+          {exercises.length === 0
+            ? 'Nenhum exercício cadastrado ainda. Toque no + acima para começar.'
+            : 'Nenhum exercício encontrado para esta busca.'}
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
-          {exercises.map((ex) => (
-            <article
-              key={ex.id}
-              className="flex flex-col gap-3 rounded-2xl border p-4"
-              style={{
-                backgroundColor: 'var(--surface-card)',
-                borderColor: 'var(--outline-var)',
-              }}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-semibold">{ex.name}</h3>
-                  <p className="mt-1 text-xs" style={{ color: 'var(--on-surface-var)' }}>
-                    Incremento <span className="num">+{formatDecimalPtBr(ex.defaultLoadStepKg)} kg</span> · Descanso{' '}
-                    <span className="num">{formatDurationMmSs(ex.defaultRestSec)}</span>
-                  </p>
+        <div className="flex flex-col gap-2.5">
+          {filteredExercises.map((ex) => {
+            const prKg = ex.id !== undefined ? prByExercise.get(ex.id) : undefined;
+            return (
+              <div
+                key={ex.id}
+                data-gl-glass="card"
+                className="frosted-card flex items-center gap-3 px-4 py-3.5"
+              >
+                <div
+                  onClick={() => openEdit(ex)}
+                  className="min-w-0 flex-1 cursor-pointer"
+                >
+                  <div className="num text-[11px] text-[var(--text-muted)]">
+                    Incremento {formatDecimalPtBr(ex.defaultLoadStepKg)} kg ·
+                    Descanso {formatDurationMmSs(ex.defaultRestSec)}
+                  </div>
+                  <div className="mt-0.5 truncate text-[15px] font-semibold text-white">
+                    {ex.name}
+                  </div>
+                  {prKg !== undefined && (
+                    <div className="num mt-1 text-[12px] font-semibold text-[var(--text-secondary)]">
+                      PR {formatDecimalPtBr(prKg)} kg
+                    </div>
+                  )}
                 </div>
-              </div>
 
-              <div className="flex items-center justify-end gap-2">
-                {confirmArchiveId === ex.id ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmArchiveId(null)}
-                      className="min-h-[48px] rounded-xl px-3 text-sm font-semibold"
-                      style={{ color: 'var(--on-surface-var)' }}
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (ex.id !== undefined) await archiveExercise(ex.id);
-                        setConfirmArchiveId(null);
-                      }}
-                      className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold"
-                      style={{ borderColor: 'var(--error)', color: 'var(--error)' }}
-                    >
-                      Confirmar arquivar
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmArchiveId(ex.id ?? null)}
-                      className="min-h-[48px] rounded-xl px-3 text-sm font-semibold"
-                      style={{ color: 'var(--on-surface-var)' }}
-                    >
-                      Arquivar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (ex.id !== undefined) onOpenHistory(ex.id);
-                      }}
-                      className="min-h-[48px] rounded-xl border px-3 text-sm font-semibold"
-                      style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
-                    >
-                      Histórico
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(ex)}
-                      className="min-h-[48px] rounded-xl border px-4 text-sm font-semibold"
-                      style={{ borderColor: 'var(--outline)', color: 'var(--on-surface)' }}
-                    >
-                      Editar
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  data-gl-glass="circle"
+                  onClick={() => ex.id && onOpenHistory(ex.id)}
+                  aria-label={`Ver histórico de ${ex.name}`}
+                  title="Histórico"
+                  className="liquid-circle flex h-[46px] w-[46px] shrink-0 items-center justify-center text-white"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-4 w-4"
+                  >
+                    <path d="M7 17L17 7M8 7h9v9" />
+                  </svg>
+                </button>
               </div>
-            </article>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={openNew}
-        className="min-h-[56px] w-full rounded-[14px] px-4 text-[15px] font-semibold"
-        style={{
-          backgroundColor: 'var(--primary)',
-          color: 'var(--on-primary)',
-        }}
+      <BottomSheet
+        open={sheetOpen}
+        title={editingId !== null ? 'Editar exercício' : 'Novo exercício'}
+        onClose={() => setSheetOpen(false)}
       >
-        + Novo exercício
-      </button>
+        <form onSubmit={handleSave} className="flex flex-col gap-4">
+          <label className="flex flex-col gap-1.5 text-sm">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Nome do exercício
+            </span>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ex.: Agachamento Livre"
+              className="min-h-[48px] rounded-2xl border border-white/15 bg-white/[0.05] px-4 text-base text-white outline-none placeholder:text-white/35 focus:border-white/35"
+            />
+          </label>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Incremento padrão (kg)
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {LOAD_STEP_PRESETS.map((preset) => {
+                const label = formatDecimalPtBr(preset);
+                const active = stepInput === label;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setStepInput(label)}
+                    className={`num min-h-[42px] rounded-full border px-3.5 text-xs font-semibold ${
+                      active
+                        ? 'border-white/40 bg-white/15 text-white'
+                        : 'border-white/15 bg-white/[0.05] text-white/75'
+                    }`}
+                  >
+                    {label} kg
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={stepInput}
+              onChange={(e) => setStepInput(e.target.value)}
+              placeholder="2,5"
+              className="num min-h-[48px] rounded-2xl border border-white/15 bg-white/[0.05] px-4 text-base text-white outline-none focus:border-white/35"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Descanso padrão
+            </span>
+            <div className="grid grid-cols-4 gap-2">
+              {REST_PRESETS.map((sec) => {
+                const active = restSec === sec;
+                return (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setRestSec(sec)}
+                    className={`num min-h-[44px] rounded-full border text-xs font-semibold ${
+                      active
+                        ? 'border-white/40 bg-white/15 text-white'
+                        : 'border-white/15 bg-white/[0.05] text-white/75'
+                    }`}
+                  >
+                    {formatDurationMmSs(sec)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {errorMsg && (
+            <p className="m-0 text-sm font-medium text-[var(--danger)]">
+              {errorMsg}
+            </p>
+          )}
+
+          <div className="flex flex-col gap-2 pt-1">
+            <button
+              type="submit"
+              className="min-h-[50px] w-full rounded-full border border-white/30 bg-white/15 text-sm font-semibold text-white"
+            >
+              Salvar exercício
+            </button>
+
+            {editingId !== null && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = exercises.find((e) => e.id === editingId);
+                  if (target) {
+                    setSheetOpen(false);
+                    setArchiveTarget(target);
+                  }
+                }}
+                className="min-h-[44px] w-full rounded-full text-sm font-semibold text-[var(--danger)]"
+              >
+                Arquivar exercício
+              </button>
+            )}
+          </div>
+        </form>
+      </BottomSheet>
+
+      <BottomSheet
+        open={Boolean(archiveTarget)}
+        title="Arquivar exercício"
+        onClose={() => setArchiveTarget(null)}
+      >
+        <div className="flex flex-col gap-4">
+          <p className="m-0 text-sm text-[var(--text-secondary)]">
+            Deseja arquivar <strong>{archiveTarget?.name}</strong>? O histórico
+            já registrado será mantido.
+          </p>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setArchiveTarget(null)}
+              className="min-h-[48px] rounded-full border border-white/20 bg-white/[0.06] text-sm font-semibold text-white"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (archiveTarget?.id !== undefined) {
+                  await archiveExercise(archiveTarget.id);
+                }
+                setArchiveTarget(null);
+              }}
+              className="min-h-[48px] rounded-full border border-[var(--danger)]/60 bg-[var(--danger)]/15 text-sm font-semibold text-[var(--danger)]"
+            >
+              Arquivar
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }
