@@ -1,0 +1,146 @@
+{
+  "meta": {
+    "name": "Forge",
+    "version": "1.0",
+    "scope": "Treino (v1) — módulos futuros (corrida, dieta) entram em novo ciclo de planejamento visual",
+    "theme": "dark-only",
+    "brandSymbol": "Calibrador (public/icon.svg)"
+  },
+  "color": {
+    "canvas": {
+      "obsidian": "#040605",
+      "causticDome": "rgba(46, 64, 48, 0.85)",
+      "causticBloom": "rgba(71, 97, 74, 0.58)",
+      "causticCrest": "rgba(214, 230, 209, 0.65)",
+      "shadowTrough": "#030504"
+    },
+    "uiMonochrome": {
+      "primary": "#FFFFFF",
+      "secondary": "rgba(245, 247, 245, 0.84)",
+      "muted": "rgba(228, 235, 229, 0.64)",
+      "subtle": "rgba(245, 247, 245, 0.42)",
+      "trackEmpty": "rgba(255, 255, 255, 0.14)",
+      "ringTrack": "rgba(255, 255, 255, 0.22)"
+    },
+    "dataViz": {
+      "chartLine": "#9EE838",
+      "chartAreaTop": "rgba(158, 232, 56, 0.32)",
+      "chartAreaBottom": "rgba(158, 232, 56, 0)",
+      "rule": "Uso exclusivo em gráficos e futuros destaques de dados; proibido no chrome geral e textos da UI v1."
+    },
+    "semantic": {
+      "danger": "#F07C7C"
+    }
+  },
+  "materials": {
+    "rule": "Separação estrita em 2 materiais: Vidro Fosco Denso Sem Borda para informação/conteúdo; Vidro Líquido Cristalino com Borda 1px para controles clicáveis.",
+    "frostedMatte": {
+      "usage": "Cards de métricas, cards de treino, cards de exercício, cards de histórico e ajustes",
+      "diffusion": "Gaussiano analítico de baixa frequência (sigma ~65px), zero vazamento de linhas nítidas",
+      "baseRgb": [0.088, 0.110, 0.094],
+      "border": "none",
+      "radius": {
+        "metricTilePx": 16,
+        "listAndContentCardPx": 20
+      }
+    },
+    "liquidCrystal": {
+      "usage": "Exclusivo para controles interativos: cápsula do dia ativo, pílulas de ação e botões circulares",
+      "refraction": "SDF arredondado + dispersão cromática RGB sutil",
+      "specularRim": "1px anti-aliased anisotrópico Fresnel (máximo no arco superior esquerdo e inferior direito)",
+      "subtypes": {
+        "capsule": {
+          "radiusRatio": 0.38,
+          "shape": "Retângulo arredondado de 4 cantos com topo e base mais retos"
+        },
+        "pill": {
+          "radiusRatio": 0.5,
+          "shape": "Pílula completa"
+        },
+        "circle": {
+          "radiusRatio": 0.5,
+          "shape": "Círculo perfeito"
+        }
+      }
+    },
+    "navBar": {
+      "usage": "Barra inferior fixa de 4 abas",
+      "blurPx": 14,
+      "tint": "rgba(9, 12, 10, 0.78)",
+      "topHairline": "1px sutil branco/prata"
+    }
+  },
+  "typography": {
+    "fontFamily": "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    "numericVariant": "tabular-nums",
+    "scale": {
+      "heroNumber": { "sizePx": 34, "weight": 700, "lineHeight": 1.05, "letterSpacing": "-0.03em" },
+      "screenTitle": { "sizePx": 24, "weight": 700, "lineHeight": 1.15, "letterSpacing": "-0.025em" },
+      "sectionTitle": { "sizePx": 19, "weight": 700, "lineHeight": 1.2, "letterSpacing": "-0.02em" },
+      "dayNumber": { "sizePx": 18, "weight": "500 (700 ativo)" },
+      "cardTitle": { "sizePx": 15, "weight": 600 },
+      "metricTitle": { "sizePx": 15, "weight": 500 },
+      "button": { "sizePx": 14, "weight": 600 },
+      "dayLabel": { "sizePx": 13.5, "weight": 400 },
+      "metricValue": { "sizePx": 13, "weight": 400 },
+      "meta": { "sizePx": "11-12", "weight": "400-500" }
+    }
+  },
+  "icons": {
+    "metricFilled": {
+      "style": "Sólido preenchido com recortes negativos limpos",
+      "color": "rgba(228, 235, 229, 0.64)",
+      "sizesPx": {
+        "heroFlame": 32,
+        "metricCard": 26,
+        "inlineCardMeta": 13
+      }
+    },
+    "chromeOutline": {
+      "style": "Contorno fino limpo (stroke-width 1.7-2.0px)",
+      "usage": "Navegação inferior, botão de perfil/status, voltar, busca, +/-, check, play"
+    }
+  },
+  "components": {
+    "weekStrip": {
+      "columns": 7,
+      "gapPx": 4,
+      "activeCapsuleWidthPx": 50,
+      "activeCapsuleHeightPx": 82,
+      "activeCapsuleCornerRatio": 0.38,
+      "activeDotSizePx": 5,
+      "inactiveDots": false
+    },
+    "heroRing": {
+      "sizePx": 192,
+      "radiusPx": 84,
+      "trackStrokePx": 1.2,
+      "progressStrokePx": 6.5,
+      "progressColor": "#FFFFFF",
+      "endpointDotRadiusPx": 2,
+      "endpointDotFill": "#080B09",
+      "endpointGlow": false
+    },
+    "metricCards": {
+      "columns": 3,
+      "gapPx": 10,
+      "minHeightPx": 148,
+      "radiusPx": 16,
+      "progressBarHeightPx": 5
+    },
+    "listCards": {
+      "layout": "3 zonas (âncora esquerda, 3 linhas centrais, ação circular direita)",
+      "radiusPx": 20
+    },
+    "bottomNav": {
+      "tabs": 4,
+      "activeColor": "#FFFFFF",
+      "activeDotSizePx": 4
+    },
+    "touchTargets": {
+      "circleGeneralPx": 46,
+      "activeStepperCirclePx": 52,
+      "pillMinHeightPx": 50
+    }
+  }
+}
