@@ -151,8 +151,9 @@ export function SettingsPage({
     setImportError(null);
     try {
       await replaceAllDataFromBackup(pendingBackup.data);
+      const mealsCount = pendingBackup.data.mealLogs?.length ?? 0;
       setImportSuccess(
-        `Dados restaurados (${pendingBackup.data.exercises.length} exercícios, ${pendingBackup.data.sessions.length} sessões).`
+        `Dados restaurados (${pendingBackup.data.exercises.length} exercícios, ${pendingBackup.data.sessions.length} sessões${mealsCount > 0 ? `, ${mealsCount} refeições` : ''}).`
       );
       setPendingBackup(null);
       setSafetyOutcome(null);

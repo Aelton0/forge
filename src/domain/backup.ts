@@ -1,18 +1,26 @@
 import type {
   AppMeta,
+  DietGoals,
   Exercise,
+  MealLog,
+  MealTemplate,
   Session,
   SetLog,
+  WaterLog,
   WorkoutTemplate,
 } from './types';
 
-export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_SCHEMA_VERSION = 2;
 
 export interface ForgeBackupData {
   exercises: Exercise[];
   workoutTemplates: WorkoutTemplate[];
   sessions: Session[];
   setLogs: SetLog[];
+  dietGoals?: DietGoals | null;
+  mealTemplates?: MealTemplate[];
+  mealLogs?: MealLog[];
+  waterLogs?: WaterLog[];
 }
 
 export interface ForgeBackupFile {
@@ -115,6 +123,82 @@ function isValidSetLog(item: unknown): item is SetLog {
   );
 }
 
+function isValidDietGoals(item: unknown): item is DietGoals {
+  if (!isRecord(item)) return false;
+  return (
+    item.id === 'default' &&
+    typeof item.kcalTarget === 'number' &&
+    Number.isFinite(item.kcalTarget) &&
+    item.kcalTarget > 0 &&
+    typeof item.carbsTargetG === 'number' &&
+    Number.isFinite(item.carbsTargetG) &&
+    item.carbsTargetG >= 0 &&
+    typeof item.fatTargetG === 'number' &&
+    Number.isFinite(item.fatTargetG) &&
+    item.fatTargetG >= 0 &&
+    typeof item.proteinTargetG === 'number' &&
+    Number.isFinite(item.proteinTargetG) &&
+    item.proteinTargetG >= 0
+  );
+}
+
+function isValidMealTemplate(item: unknown): item is MealTemplate {
+  if (!isRecord(item)) return false;
+  return (
+    typeof item.name === 'string' &&
+    item.name.trim().length > 0 &&
+    typeof item.kcal === 'number' &&
+    Number.isFinite(item.kcal) &&
+    item.kcal >= 0 &&
+    typeof item.carbsG === 'number' &&
+    Number.isFinite(item.carbsG) &&
+    item.carbsG >= 0 &&
+    typeof item.fatG === 'number' &&
+    Number.isFinite(item.fatG) &&
+    item.fatG >= 0 &&
+    typeof item.proteinG === 'number' &&
+    Number.isFinite(item.proteinG) &&
+    item.proteinG >= 0 &&
+    typeof item.order === 'number' &&
+    typeof item.archived === 'boolean'
+  );
+}
+
+function isValidMealLog(item: unknown): item is MealLog {
+  if (!isRecord(item)) return false;
+  return (
+    typeof item.date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
+    typeof item.name === 'string' &&
+    item.name.trim().length > 0 &&
+    typeof item.kcal === 'number' &&
+    Number.isFinite(item.kcal) &&
+    item.kcal >= 0 &&
+    typeof item.carbsG === 'number' &&
+    Number.isFinite(item.carbsG) &&
+    item.carbsG >= 0 &&
+    typeof item.fatG === 'number' &&
+    Number.isFinite(item.fatG) &&
+    item.fatG >= 0 &&
+    typeof item.proteinG === 'number' &&
+    Number.isFinite(item.proteinG) &&
+    item.proteinG >= 0 &&
+    typeof item.consumedAt === 'string'
+  );
+}
+
+function isValidWaterLog(item: unknown): item is WaterLog {
+  if (!isRecord(item)) return false;
+  return (
+    typeof item.date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(item.date) &&
+    typeof item.amountMl === 'number' &&
+    Number.isFinite(item.amountMl) &&
+    item.amountMl >= 0 &&
+    typeof item.updatedAt === 'string'
+  );
+}
+
 export function parseAndValidateBackup(rawText: string): BackupParseResult {
   let parsed: unknown;
   try {
@@ -137,7 +221,7 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     };
   }
 
-  if (parsed.schemaVersion !== BACKUP_SCHEMA_VERSION) {
+  if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== BACKUP_SCHEMA_VERSION) {
     return {
       ok: false,
       error: `Versão de backup não suportada (${String(parsed.schemaVersion)}).`,
@@ -181,17 +265,53 @@ export function parseAndValidateBackup(rawText: string): BackupParseResult {
     return { ok: false, error: 'Lista de séries inválida no backup.' };
   }
 
+  const rawDietGoals = parsed.data.dietGoals;
+  const rawMealTemplates = parsed.data.mealTemplates;
+  const rawMealLogs = parsed.data.mealLogs;
+  const rawWaterLogs = parsed.data.waterLogs;
+
+  if (
+    rawDietGoals !== undefined &&
+    rawDietGoals !== null &&
+    !isValidDietGoals(rawDietGoals)
+  ) {
+    return { ok: false, error: 'Metas de dieta inválidas no backup.' };
+  }
+  if (
+    rawMealTemplates !== undefined &&
+    (!Array.isArray(rawMealTemplates) ||
+      !rawMealTemplates.every(isValidMealTemplate))
+  ) {
+    return { ok: false, error: 'Lista de refeições do plano inválida no backup.' };
+  }
+  if (
+    rawMealLogs !== undefined &&
+    (!Array.isArray(rawMealLogs) || !rawMealLogs.every(isValidMealLog))
+  ) {
+    return { ok: false, error: 'Histórico de refeições inválido no backup.' };
+  }
+  if (
+    rawWaterLogs !== undefined &&
+    (!Array.isArray(rawWaterLogs) || !rawWaterLogs.every(isValidWaterLog))
+  ) {
+    return { ok: false, error: 'Histórico de água inválido no backup.' };
+  }
+
   return {
     ok: true,
     backup: {
       app: 'forge',
-      schemaVersion: BACKUP_SCHEMA_VERSION,
+      schemaVersion: parsed.schemaVersion,
       exportedAt: parsed.exportedAt,
       data: {
         exercises,
         workoutTemplates,
         sessions,
         setLogs,
+        dietGoals: rawDietGoals ?? null,
+        mealTemplates: rawMealTemplates ?? [],
+        mealLogs: rawMealLogs ?? [],
+        waterLogs: rawWaterLogs ?? [],
       },
     },
   };

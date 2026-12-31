@@ -1,8 +1,8 @@
 {
   "meta": {
     "name": "Forge",
-    "version": "1.0",
-    "scope": "Treino (v1) — módulos futuros (corrida, dieta) entram em novo ciclo de planejamento visual",
+    "version": "2.0.0",
+    "scope": "Arquitetura modular (Treino + Dieta) — módulos futuros (corrida, saúde) seguem o mesmo padrão modular",
     "theme": "dark-only",
     "brandSymbol": "Calibrador (public/icon.svg)"
   },
@@ -64,9 +64,9 @@
       }
     },
     "navBar": {
-      "usage": "Barra inferior fixa de 4 abas",
-      "blurPx": 14,
-      "tint": "rgba(9, 12, 10, 0.78)",
+      "usage": "Barra inferior fixa por módulos (Treino, Dieta, Ajustes)",
+      "blurPx": 22,
+      "tint": "rgba(4, 6, 5, 0.96)",
       "topHairline": "1px sutil branco/prata"
     }
   },
@@ -94,11 +94,12 @@
         "heroFlame": 32,
         "metricCard": 26,
         "inlineCardMeta": 13
-      }
+      },
+      "dietIcons": ["WheatFillIcon", "FatFillIcon", "ProteinFillIcon", "DropFillIcon", "MiniWheatIcon", "MiniFatIcon", "MiniProteinIcon"]
     },
     "chromeOutline": {
       "style": "Contorno fino limpo (stroke-width 1.7-2.0px)",
-      "usage": "Navegação inferior, botão de perfil/status, voltar, busca, +/-, check, play"
+      "usage": "Navegação inferior (Treino, Dieta, Ajustes), sub-abas, botão de perfil/status, voltar, busca, +/-, check, play"
     }
   },
   "components": {
@@ -133,9 +134,17 @@
       "radiusPx": 20
     },
     "bottomNav": {
-      "tabs": 4,
+      "modules": ["Treino", "Dieta", "Ajustes"],
+      "tabs": 3,
       "activeColor": "#FFFFFF",
       "activeDotSizePx": 4
+    },
+    "moduleSubNav": {
+      "columns": 3,
+      "activeMaterial": "liquidCrystal pill",
+      "minHeightPx": 40,
+      "workouts": ["Painel", "Exercícios", "Histórico"],
+      "diet": ["Hoje", "Plano", "Metas"]
     },
     "touchTargets": {
       "circleGeneralPx": 46,

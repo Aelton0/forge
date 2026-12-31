@@ -4,12 +4,14 @@ interface HeroProgressRingProps {
   completed: number;
   target: number;
   label: string;
+  showTarget?: boolean;
 }
 
 export function HeroProgressRing({
   completed,
   target,
   label,
+  showTarget = true,
 }: HeroProgressRingProps) {
   const r = 84;
   const circ = 2 * Math.PI * r;
@@ -58,10 +60,15 @@ export function HeroProgressRing({
       <div className="relative z-[2] flex flex-col items-center text-center">
         <FlameFillIcon className="mb-1 h-8 w-8" />
         <div className="num text-[34px] leading-[1.05] font-bold tracking-[-0.03em] text-white">
-          {completed}{' '}
-          <span className="text-[18px] font-medium text-white/60">
-            / {target}
-          </span>
+          {completed}
+          {showTarget && (
+            <>
+              {' '}
+              <span className="text-[18px] font-medium text-white/60">
+                / {target}
+              </span>
+            </>
+          )}
         </div>
         <div className="mt-0.5 text-[12px] text-[var(--text-muted)]">
           {label}

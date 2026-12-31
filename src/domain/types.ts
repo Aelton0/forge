@@ -77,13 +77,45 @@ export interface RunLog {
   completedAt: string;
 }
 
-export interface NutritionLog {
-  id?: number;
+export interface DietGoals {
+  id: 'default';
+  kcalTarget: number;
+  carbsTargetG: number;
+  fatTargetG: number;
+  proteinTargetG: number;
+  waterTargetMl?: number;
+  updatedAt: string;
+}
+
+export interface WaterLog {
   date: string;
-  mealLabel: string;
+  amountMl: number;
+  updatedAt: string;
+}
+
+export interface MealTemplate {
+  id?: number;
+  name: string;
+  scheduledTime?: string;
   kcal: number;
-  proteinG: number;
   carbsG: number;
   fatG: number;
+  proteinG: number;
+  order: number;
+  archived: boolean;
   createdAt: string;
+  updatedAt: string;
+}
+
+export interface MealLog {
+  id?: number;
+  date: string;
+  templateId?: number;
+  name: string;
+  scheduledTime?: string;
+  kcal: number;
+  carbsG: number;
+  fatG: number;
+  proteinG: number;
+  consumedAt: string;
 }

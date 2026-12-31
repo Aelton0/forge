@@ -1,33 +1,56 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { BottomNav, type AppTab } from './components/BottomNav';
+import { BottomNav, type AppModule } from './components/BottomNav';
 import { ForgeLogoMark } from './components/ForgeIcons';
 import { LiquidGlassBackdrop } from './components/LiquidGlassBackdrop';
+import { ModuleSubNav, type SubNavItem } from './components/ModuleSubNav';
 import { db, getOrCreateAppMeta, startSessionFromTemplate } from './db/database';
 import { evaluateBackupReminder } from './domain/backup';
 import type { WorkoutTemplate } from './domain/types';
 import { useWakeLock } from './hooks/useWakeLock';
 import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
+import { DietPage, type DietSubTab } from './pages/DietPage';
 import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutsPage } from './pages/WorkoutsPage';
 
+type WorkoutSubTab = 'dashboard' | 'exercises' | 'history';
+
+const WORKOUT_SUB_TABS: ReadonlyArray<SubNavItem<WorkoutSubTab>> = [
+  { id: 'dashboard', label: 'Painel' },
+  { id: 'exercises', label: 'Exercícios' },
+  { id: 'history', label: 'Histórico' },
+];
+
+const DIET_SUB_TABS: ReadonlyArray<SubNavItem<DietSubTab>> = [
+  { id: 'today', label: 'Hoje' },
+  { id: 'plan', label: 'Plano' },
+  { id: 'goals', label: 'Metas' },
+];
+
 interface NavState {
-  tab: AppTab;
+  module: AppModule;
+  workoutSubTab: WorkoutSubTab;
+  dietSubTab: DietSubTab;
   inWorkoutView: boolean;
   historyExerciseId: number | null;
 }
 
 const DEFAULT_NAV: NavState = {
-  tab: 'workouts',
+  module: 'workouts',
+  workoutSubTab: 'dashboard',
+  dietSubTab: 'today',
   inWorkoutView: false,
   historyExerciseId: null,
 };
 
 export default function App() {
-  const [tab, setTab] = useState<AppTab>('workouts');
+  const [module, setModule] = useState<AppModule>('workouts');
+  const [workoutSubTab, setWorkoutSubTab] =
+    useState<WorkoutSubTab>('dashboard');
+  const [dietSubTab, setDietSubTab] = useState<DietSubTab>('today');
   const [historyExerciseId, setHistoryExerciseId] = useState<number | null>(null);
   const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
   const [isUpdatingSw, setIsUpdatingSw] = useState<boolean>(false);
@@ -55,21 +78,31 @@ export default function App() {
   const backupReminder = evaluateBackupReminder(appMeta, completedSessionsCount);
 
   activeSessionRef.current = Boolean(activeSession);
-  navRef.current = { tab, inWorkoutView, historyExerciseId };
+  navRef.current = {
+    module,
+    workoutSubTab,
+    dietSubTab,
+    inWorkoutView,
+    historyExerciseId,
+  };
 
   useWakeLock(Boolean(appMeta?.wakeLockEnabled), Boolean(activeSession));
 
   function navigate(next: NavState) {
     const cur = navRef.current;
     if (
-      cur.tab === next.tab &&
+      cur.module === next.module &&
+      cur.workoutSubTab === next.workoutSubTab &&
+      cur.dietSubTab === next.dietSubTab &&
       cur.inWorkoutView === next.inWorkoutView &&
       cur.historyExerciseId === next.historyExerciseId
     ) {
       return;
     }
     navRef.current = next;
-    setTab(next.tab);
+    setModule(next.module);
+    setWorkoutSubTab(next.workoutSubTab);
+    setDietSubTab(next.dietSubTab);
     setInWorkoutView(next.inWorkoutView);
     setHistoryExerciseId(next.historyExerciseId);
     window.history.pushState(next, '');
@@ -81,9 +114,11 @@ export default function App() {
     const handlePopState = (event: PopStateEvent) => {
       const raw = event.state as NavState | null;
       const target: NavState =
-        raw && typeof raw === 'object' && 'tab' in raw
+        raw && typeof raw === 'object' && 'module' in raw
           ? {
-              tab: raw.tab,
+              module: raw.module,
+              workoutSubTab: raw.workoutSubTab ?? 'dashboard',
+              dietSubTab: raw.dietSubTab ?? 'today',
               inWorkoutView:
                 Boolean(raw.inWorkoutView) && activeSessionRef.current,
               historyExerciseId: raw.historyExerciseId ?? null,
@@ -91,7 +126,9 @@ export default function App() {
           : DEFAULT_NAV;
 
       navRef.current = target;
-      setTab(target.tab);
+      setModule(target.module);
+      setWorkoutSubTab(target.workoutSubTab);
+      setDietSubTab(target.dietSubTab);
       setInWorkoutView(target.inWorkoutView);
       setHistoryExerciseId(target.historyExerciseId);
     };
@@ -107,9 +144,8 @@ export default function App() {
     ) {
       lastAutoOpenedSessionIdRef.current = activeSession.id;
       const next: NavState = {
-        tab: navRef.current.tab,
+        ...navRef.current,
         inWorkoutView: true,
-        historyExerciseId: navRef.current.historyExerciseId,
       };
       navRef.current = next;
       setInWorkoutView(true);
@@ -118,9 +154,8 @@ export default function App() {
       lastAutoOpenedSessionIdRef.current = null;
       if (navRef.current.inWorkoutView) {
         const next: NavState = {
-          tab: navRef.current.tab,
+          ...navRef.current,
           inWorkoutView: false,
-          historyExerciseId: navRef.current.historyExerciseId,
         };
         navRef.current = next;
         setInWorkoutView(false);
@@ -217,9 +252,8 @@ export default function App() {
     const sessionId = await startSessionFromTemplate(tpl);
     lastAutoOpenedSessionIdRef.current = sessionId;
     navigate({
-      tab: navRef.current.tab,
+      ...navRef.current,
       inWorkoutView: true,
-      historyExerciseId: navRef.current.historyExerciseId,
     });
   }
 
@@ -229,9 +263,8 @@ export default function App() {
       window.history.back();
     } else {
       navigate({
-        tab: navRef.current.tab,
+        ...navRef.current,
         inWorkoutView: false,
-        historyExerciseId: navRef.current.historyExerciseId,
       });
     }
   }
@@ -263,7 +296,7 @@ export default function App() {
     >
       <LiquidGlassBackdrop
         containerRef={shellRef}
-        refreshKey={`${tab}-${Boolean(needRefresh)}-${Boolean(backupReminder.shouldWarn)}-${Boolean(activeSession)}`}
+        refreshKey={`${module}-${workoutSubTab}-${dietSubTab}-${Boolean(needRefresh)}-${Boolean(backupReminder.shouldWarn)}-${Boolean(activeSession)}`}
       />
 
       {statusToast && (
@@ -333,7 +366,7 @@ export default function App() {
           </div>
         )}
 
-        {backupReminder.shouldWarn && !activeSession && tab !== 'settings' && (
+        {backupReminder.shouldWarn && !activeSession && module !== 'settings' && (
           <div
             data-gl-glass="card"
             className="frosted-card flex items-center justify-between gap-3 p-3.5"
@@ -346,9 +379,9 @@ export default function App() {
               data-gl-glass="pill"
               onClick={() =>
                 navigate({
-                  tab: 'settings',
+                  ...navRef.current,
+                  module: 'settings',
                   inWorkoutView: false,
-                  historyExerciseId: null,
                 })
               }
               className="liquid-pill min-h-[42px] shrink-0 px-4 text-xs font-semibold text-white"
@@ -358,12 +391,48 @@ export default function App() {
           </div>
         )}
 
+        {module === 'workouts' && (
+          <ModuleSubNav
+            items={WORKOUT_SUB_TABS}
+            activeId={workoutSubTab}
+            ariaLabel="Sub-abas de Treino"
+            onSelect={(nextSub) =>
+              navigate({
+                ...navRef.current,
+                module: 'workouts',
+                workoutSubTab: nextSub,
+                inWorkoutView: false,
+                historyExerciseId:
+                  nextSub === 'history' ? historyExerciseId : null,
+              })
+            }
+          />
+        )}
+
+        {module === 'diet' && (
+          <ModuleSubNav
+            items={DIET_SUB_TABS}
+            activeId={dietSubTab}
+            ariaLabel="Sub-abas de Dieta"
+            onSelect={(nextSub) =>
+              navigate({
+                ...navRef.current,
+                module: 'diet',
+                dietSubTab: nextSub,
+                inWorkoutView: false,
+              })
+            }
+          />
+        )}
+
         <main className="flex-1">
-          {tab === 'workouts' && (
+          {module === 'workouts' && workoutSubTab === 'dashboard' && (
             <WorkoutsPage
               onGoToExercises={() =>
                 navigate({
-                  tab: 'exercises',
+                  ...navRef.current,
+                  module: 'workouts',
+                  workoutSubTab: 'exercises',
                   inWorkoutView: false,
                   historyExerciseId: null,
                 })
@@ -372,37 +441,53 @@ export default function App() {
               onStartWorkout={(tpl) => void handleStartWorkout(tpl)}
               onResumeSession={() =>
                 navigate({
-                  tab: navRef.current.tab,
+                  ...navRef.current,
                   inWorkoutView: true,
-                  historyExerciseId: navRef.current.historyExerciseId,
                 })
               }
             />
           )}
-          {tab === 'exercises' && (
+          {module === 'workouts' && workoutSubTab === 'exercises' && (
             <ExercisesPage
               onOpenHistory={(exerciseId) =>
                 navigate({
-                  tab: 'history',
+                  ...navRef.current,
+                  module: 'workouts',
+                  workoutSubTab: 'history',
                   inWorkoutView: false,
                   historyExerciseId: exerciseId,
                 })
               }
             />
           )}
-          {tab === 'history' && (
+          {module === 'workouts' && workoutSubTab === 'history' && (
             <HistoryPage
               initialExerciseId={historyExerciseId}
               onGoToExercises={() =>
                 navigate({
-                  tab: 'exercises',
+                  ...navRef.current,
+                  module: 'workouts',
+                  workoutSubTab: 'exercises',
                   inWorkoutView: false,
                   historyExerciseId: null,
                 })
               }
             />
           )}
-          {tab === 'settings' && (
+          {module === 'diet' && (
+            <DietPage
+              subTab={dietSubTab}
+              onSelectSubTab={(nextSub) =>
+                navigate({
+                  ...navRef.current,
+                  module: 'diet',
+                  dietSubTab: nextSub,
+                  inWorkoutView: false,
+                })
+              }
+            />
+          )}
+          {module === 'settings' && (
             <SettingsPage
               onCheckForUpdate={handleCheckForUpdate}
               hasActiveSession={Boolean(activeSession)}
@@ -412,13 +497,12 @@ export default function App() {
       </div>
 
       <BottomNav
-        activeTab={tab}
-        onSelectTab={(nextTab) =>
+        activeModule={module}
+        onSelectModule={(nextMod) =>
           navigate({
-            tab: nextTab,
+            ...navRef.current,
+            module: nextMod,
             inWorkoutView: false,
-            historyExerciseId:
-              nextTab === 'history' ? historyExerciseId : null,
           })
         }
       />

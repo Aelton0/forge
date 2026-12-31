@@ -1,6 +1,6 @@
-# Forge — Design System Oficial (v1 · Treino)
+# Forge — Design System Oficial (v2 · Arquitetura Modular: Treino + Dieta)
 
-> **Escopo:** Este documento define a identidade visual, hierarquia, materiais e componentes aprovados para a **versão v1 do Forge (módulo de treino)**. Módulos futuros como **corrida** e **dieta** retornarão à fase de planejamento visual antes da introdução de novos elementos.
+> **Escopo:** Este documento define a identidade visual, hierarquia, materiais e componentes aprovados para a **arquitetura modular do Forge (Treino + Dieta)**. Módulos futuros como **corrida** e **saúde** seguirão esta mesma estrutura modular.
 
 ---
 
@@ -57,9 +57,9 @@ Toda a UI da v1 é **100% monocromática em branco e prata** (4 níveis de lumin
 
 - **Ícones de Métrica e Resumo (`metricFilled`):** sempre **sólidos preenchidos com recortes negativos limpos** em `rgba(228, 235, 229, 0.64)`:
   - Chama central do aro: `32×32px` (viewBox justo `4 1.5 16 17.5`).
-  - Cards de métricas (`Séries`, `Aderência`, `PRs no mês`): `26×26px`.
-  - Mini-ícones na linha inferior dos cards de lista: `13×13px`.
-- **Ícones de Navegação e Ações (`chromeOutline`):** contorno fino (`stroke-width: 1.7–2.0px`) na barra inferior, botão de perfil/status, voltar, busca, `+`/`−`, check e play.
+  - Cards de métricas: `26×26px` (Treino: `Séries`, `Aderência`, `PRs no mês`; Dieta: `WheatFillIcon` Carbos, `FatFillIcon` Gordura, `ProteinFillIcon` Proteína; Água: `DropFillIcon`).
+  - Mini-ícones na linha inferior dos cards de lista: `13×13px` (`MiniDumbbellIcon`, `MiniLayersIcon`, `MiniClockIcon`; Dieta: `MiniWheatIcon`, `MiniFatIcon`, `MiniProteinIcon`).
+- **Ícones de Navegação e Ações (`chromeOutline`):** contorno fino (`stroke-width: 1.7–2.0px`) na barra inferior (`NavDumbbellIcon`, `NavDietIcon`, `NavSettingsIcon`), botão de perfil/status, voltar, busca, `+`/`−`, check e play.
 
 ---
 
@@ -70,18 +70,29 @@ Toda a UI da v1 é **100% monocromática em branco e prata** (4 níveis de lumin
 - **Aro Central (`heroRing`):** `192×192px` (`r = 84`), trilha fina `1.2px`, arco branco `#FFFFFF` de `6.5px` e **ponto escuro (`r = 2`, `#080B09`) interno à ponta da barra** (sem brilho externo), flanqueado por 2 estatísticas laterais soltas no fundo.
 - **Cards de Métricas (3 colunas):** altura mínima `148px`, `border-radius: 16px`, vidro fosco denso sem borda; ordem fixa: *ícone sólido → título → barra branca `5px` → valor*.
 - **Cards de Lista (3 zonas):** `border-radius: 20px`, vidro fosco denso sem borda; *âncora à esquerda* (badge escuro `A/B/C` ou tile de data) → *3 linhas centrais* (meta discreta, título branco, linha com mini-ícones sólidos) → *botão circular cristalino à direita*.
-- **Barra Inferior (`bottomNav`):** vidro escuro fosco, 4 abas (`Treinos`, `Exercícios`, `Histórico`, `Ajustes`), aba ativa em `#FFFFFF` com ponto branco de `4px`.
+- **Barra Inferior Modular (`bottomNav`):** vidro escuro fosco, abas por módulo (`Treino`, `Dieta`, `Ajustes` — escalável para `Corrida` e `Saúde`), aba ativa em `#FFFFFF` com ponto branco de `4px`.
+- **Sub-navegação de Módulo (`moduleSubNav`):** barra horizontal em 3 colunas no topo do módulo; sub-aba ativa em pílula de vidro líquido cristalino (`data-gl-glass="pill"`), inativas em texto prata discreto (`min-height: 40px`).
+  - **Treino:** `Painel` · `Exercícios` · `Histórico`
+  - **Dieta:** `Hoje` · `Plano` · `Metas`
 - **Alvos de Toque:** botões circulares gerais `46px`, steppers de carga/reps no Treino Ativo `52px`, pílulas CTA `min-height: 50px`.
 
 ---
 
-## 7. Telas da v1
+## 7. Telas da v2
 
-1. **Treinos (Home):** cabeçalho limpo, faixa semanal, aro central + volume/sequência, 3 cards foscos (`Séries`, `Aderência`, `PRs no mês`), pílula `Novo Treino` e lista `Seus Treinos` com Play direto.
+### Módulo Treino
+1. **Painel (Home):** cabeçalho limpo, sub-abas do módulo, faixa semanal, aro central + volume/sequência, 3 cards foscos (`Séries`, `Aderência`, `PRs no mês`), pílula `Novo Treino` e lista `Seus Treinos` com Play direto.
 2. **Treino Ativo:** tela focada sem bottom nav; barra superior com voltar, timer em pílula e `Finalizar`; chips de exercícios; card fosco do exercício atual com última sessão e descanso; steppers de Carga e Repetições (`52px`); lista de séries registradas com `Desfazer`; CTA fixo inferior em vidro cristalino.
 3. **Exercícios:** busca em pílula fosca, filtros por grupo muscular, cards foscos com PR e atalho circular para o Histórico.
 4. **Histórico:** seletor de exercício, KPI split de PR em vidro fosco, gráfico de evolução com linha/área `#9EE838` e lista de sessões recentes com tile de data.
-5. **Ajustes:** cards foscos agrupados para `Treino` (Wake Lock), `Dados & Backup` (pílulas `Exportar` / `Importar`) e `Sobre o Forge` (ícone Calibrador + versão + `Verificar atualizações`).
+
+### Módulo Dieta
+1. **Hoje:** faixa semanal clicável (`Dom..Sáb`), aro central (`Kcal consumidas` sem `/ target`) flanqueado por `Planejado` e `Restante` (ou `Excedente`), 3 cards foscos (`Carbos`, `Gordura`, `Proteína`), card fosco de **Água** (`DropFillIcon`, barra de progresso e botões `−`/`+` de `250 ml`), pílula `+ Registrar Refeição` para avulsas e listas `Próximas` / `Consumidas hoje` em cards foscos 3-zonas com check circular `46px` em 1 toque.
+2. **Plano:** resumo calórico/macros do plano vs. meta diária e cadastro/edição/arquivamento de refeições modelo.
+3. **Metas:** configuração das metas diárias (`Kcal`, `Carbos`, `Gordura`, `Proteína`) com estimativa automática de kcal pelos macros (`4×C + 9×G + 4×P`).
+
+### Ajustes
+- Cards foscos agrupados para `Treino` (Wake Lock), `Dados & Backup` (pílulas `Exportar` / `Importar` schema v2 retrocompatível com v1) e `Sobre o Forge` (ícone Calibrador + versão + `Verificar atualizações`).
 
 ---
 

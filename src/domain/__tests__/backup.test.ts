@@ -132,4 +132,80 @@ describe('backup', () => {
     expect(sevenDays.shouldWarn).toBe(true);
     expect(sevenDays.daysSinceLastBackup).toBe(7);
   });
+
+  it('mantem retrocompatibilidade com backup v1 e valida v2 com dados de dieta', () => {
+    const v1Raw = JSON.stringify({
+      app: 'forge',
+      schemaVersion: 1,
+      exportedAt: '2026-12-28T12:00:00.000Z',
+      data: SAMPLE_DATA,
+    });
+    const v1Parsed = parseAndValidateBackup(v1Raw);
+    expect(v1Parsed.ok).toBe(true);
+    if (v1Parsed.ok) {
+      expect(v1Parsed.backup.schemaVersion).toBe(1);
+      expect(v1Parsed.backup.data.mealTemplates).toEqual([]);
+      expect(v1Parsed.backup.data.mealLogs).toEqual([]);
+    }
+
+    const v2File = buildBackupFile(
+      {
+        ...SAMPLE_DATA,
+        dietGoals: {
+          id: 'default',
+          kcalTarget: 2450,
+          carbsTargetG: 200,
+          fatTargetG: 80,
+          proteinTargetG: 120,
+          waterTargetMl: 2500,
+          updatedAt: '2026-12-31T10:00:00.000Z',
+        },
+        mealTemplates: [
+          {
+            id: 1,
+            name: 'Almoço',
+            scheduledTime: '12:30',
+            kcal: 530,
+            carbsG: 64,
+            fatG: 12,
+            proteinG: 44,
+            order: 1,
+            archived: false,
+            createdAt: '2026-12-31T10:00:00.000Z',
+            updatedAt: '2026-12-31T10:00:00.000Z',
+          },
+        ],
+        mealLogs: [
+          {
+            id: 1,
+            date: '2026-12-31',
+            templateId: 1,
+            name: 'Almoço',
+            kcal: 530,
+            carbsG: 64,
+            fatG: 12,
+            proteinG: 44,
+            consumedAt: '2026-12-31T12:35:00.000Z',
+          },
+        ],
+        waterLogs: [
+          {
+            date: '2026-12-31',
+            amountMl: 1500,
+            updatedAt: '2026-12-31T14:00:00.000Z',
+          },
+        ],
+      },
+      '2026-12-31T13:00:00.000Z',
+    );
+    const v2Parsed = parseAndValidateBackup(JSON.stringify(v2File));
+    expect(v2Parsed.ok).toBe(true);
+    if (v2Parsed.ok) {
+      expect(v2Parsed.backup.schemaVersion).toBe(2);
+      expect(v2Parsed.backup.data.dietGoals?.kcalTarget).toBe(2450);
+      expect(v2Parsed.backup.data.mealTemplates?.[0].name).toBe('Almoço');
+      expect(v2Parsed.backup.data.mealLogs?.[0].kcal).toBe(530);
+      expect(v2Parsed.backup.data.waterLogs?.[0].amountMl).toBe(1500);
+    }
+  });
 });

@@ -137,6 +137,117 @@ export function MiniClockIcon({ className = 'h-[13px] w-[13px]' }: IconProps) {
   );
 }
 
+export function WheatFillIcon({ className = 'h-[26px] w-[26px]' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="rgba(228, 235, 229, 0.64)"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        fillOpacity="0.55"
+        d="M4.2 18.5 15.6 7.1l1.3 1.3L5.5 19.8z"
+      />
+      <path
+        transform="translate(17.4 6.6) rotate(45)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+      <path
+        transform="translate(12.3 7.3) rotate(5)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+      <path
+        transform="translate(9.2 10.4) rotate(5)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+      <path
+        transform="translate(6.1 13.5) rotate(5)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+      <path
+        transform="translate(16.7 11.7) rotate(85)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+      <path
+        transform="translate(13.6 14.8) rotate(85)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+      <path
+        transform="translate(10.5 17.9) rotate(85)"
+        d="M0-2.8C1.7-1.6 1.7 1.5 0 2.7-1.7 1.5-1.7-1.6 0-2.8z"
+      />
+    </svg>
+  );
+}
+
+export function DropFillIcon({ className = 'h-[26px] w-[26px]' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="rgba(228, 235, 229, 0.64)"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 2.4c.5 0 .95.25 1.22.67C15.5 6.6 18.5 10.7 18.5 14.2a6.5 6.5 0 1 1-13 0c0-3.5 3-7.6 5.28-11.13.27-.42.72-.67 1.22-.67zm-2.4 11.9a.9.9 0 0 0-1.76.36 4.2 4.2 0 0 0 3.3 3.25.9.9 0 1 0 .35-1.77 2.4 2.4 0 0 1-1.89-1.84z"
+      />
+    </svg>
+  );
+}
+
+export function FatFillIcon({ className = 'h-[26px] w-[26px]' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="rgba(228, 235, 229, 0.64)"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 2.2c.5 0 .98.26 1.28.72C16.1 7.2 18.8 11.1 18.8 14.5a6.8 6.8 0 1 1-13.6 0c0-3.4 2.7-7.3 5.52-11.58.3-.46.78-.72 1.28-.72zm-1.9 8.55-1.55.9v1.8l1.55.9 1.55-.9v-1.8l-1.55-.9zm3.8 0-1.55.9v1.8l1.55.9 1.55-.9v-1.8l-1.55-.9zm-1.9 3.2-1.55.9v1.8l1.55.9 1.55-.9v-1.8l-1.55-.9z"
+      />
+    </svg>
+  );
+}
+
+export function ProteinFillIcon({ className = 'h-[26px] w-[26px]' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="rgba(228, 235, 229, 0.64)"
+      aria-hidden="true"
+      className={className}
+    >
+      <path
+        fillOpacity="0.42"
+        d="M8.4 6.2c-1 .6-1 2.2 0 2.8l7.2 2.8c1-.6 1-2.2 0-2.8L8.4 6.2zm0 6.2c-1 .6-1 2.2 0 2.8l7.2 2.8c1-.6 1-2.2 0-2.8l-7.2-2.8z"
+      />
+      <path d="M14.8 3.2 8.4 6c-.9.4-.9 2.2 0 2.6l6.4-2.8V3.2zm.8 6-7.2 3c-.9.4-.9 2.2 0 2.6l7.2-3V9.2zm0 6.2-7.2 3 .8 2.4 6.4-2.8c.9-.4.9-2.2 0-2.6z" />
+    </svg>
+  );
+}
+
+export function MiniWheatIcon({ className = 'h-[13px] w-[13px]' }: IconProps) {
+  return <WheatFillIcon className={className} />;
+}
+
+export function MiniFatIcon({ className = 'h-[13px] w-[13px]' }: IconProps) {
+  return <FatFillIcon className={className} />;
+}
+
+export function MiniDropIcon({ className = 'h-[13px] w-[13px]' }: IconProps) {
+  return <DropFillIcon className={className} />;
+}
+
+export function MiniProteinIcon({ className = 'h-[13px] w-[13px]' }: IconProps) {
+  return <ProteinFillIcon className={className} />;
+}
+
 /* --- chromeOutline (1.7-2.0px crisp outline icons for nav & interactive controls) --- */
 
 export function NavHomeIcon({ className = 'h-5 w-5' }: IconProps) {
@@ -186,6 +297,23 @@ export function NavChartIcon({ className = 'h-5 w-5' }: IconProps) {
       className={className}
     >
       <path d="M4 20V10M10 20V4M16 20v-7M22 20v-4" />
+    </svg>
+  );
+}
+
+export function NavDietIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M4 3v7a3 3 0 0 0 6 0V3M7 3v18M15 3v7c0 1.65 1.35 3 3 3h1v8M19 3v10" />
     </svg>
   );
 }

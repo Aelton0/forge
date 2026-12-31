@@ -1,42 +1,40 @@
 import {
-  NavChartIcon,
+  NavDietIcon,
   NavDumbbellIcon,
-  NavHomeIcon,
   NavSettingsIcon,
 } from './ForgeIcons';
 
-export type AppTab = 'workouts' | 'exercises' | 'history' | 'settings';
+export type AppModule = 'workouts' | 'diet' | 'settings';
 
 interface BottomNavProps {
-  activeTab: AppTab;
-  onSelectTab: (tab: AppTab) => void;
+  activeModule: AppModule;
+  onSelectModule: (mod: AppModule) => void;
 }
 
-const TABS: ReadonlyArray<{
-  id: AppTab;
+const MODULES: ReadonlyArray<{
+  id: AppModule;
   label: string;
-  Icon: typeof NavHomeIcon;
+  Icon: typeof NavDumbbellIcon;
 }> = [
-  { id: 'workouts', label: 'Treinos', Icon: NavHomeIcon },
-  { id: 'exercises', label: 'Exercícios', Icon: NavDumbbellIcon },
-  { id: 'history', label: 'Histórico', Icon: NavChartIcon },
+  { id: 'workouts', label: 'Treino', Icon: NavDumbbellIcon },
+  { id: 'diet', label: 'Dieta', Icon: NavDietIcon },
   { id: 'settings', label: 'Ajustes', Icon: NavSettingsIcon },
 ];
 
-export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
+export function BottomNav({ activeModule, onSelectModule }: BottomNavProps) {
   return (
     <nav
       aria-label="Navegação principal"
       className="frosted-nav fixed right-0 bottom-0 left-0 z-20 mx-auto max-w-[430px] px-3 pt-2.5 pb-[max(18px,env(safe-area-inset-bottom))]"
     >
-      <div className="grid grid-cols-4">
-        {TABS.map(({ id, label, Icon }) => {
-          const active = activeTab === id;
+      <div className="grid grid-cols-3">
+        {MODULES.map(({ id, label, Icon }) => {
+          const active = activeModule === id;
           return (
             <button
               key={id}
               type="button"
-              onClick={() => onSelectTab(id)}
+              onClick={() => onSelectModule(id)}
               aria-current={active ? 'page' : undefined}
               className="flex flex-col items-center justify-center gap-1 py-1 transition-colors"
               style={{

@@ -2,9 +2,13 @@ import Dexie, { type Table } from 'dexie';
 import type { ForgeBackupData } from '../domain/backup';
 import type {
   AppMeta,
+  DietGoals,
   Exercise,
+  MealLog,
+  MealTemplate,
   Session,
   SetLog,
+  WaterLog,
   WorkoutItem,
   WorkoutTemplate,
 } from '../domain/types';
@@ -15,6 +19,10 @@ export class ForgeAppDB extends Dexie {
   sessions!: Table<Session, number>;
   setLogs!: Table<SetLog, number>;
   appMeta!: Table<AppMeta, 'default'>;
+  dietGoals!: Table<DietGoals, 'default'>;
+  mealTemplates!: Table<MealTemplate, number>;
+  mealLogs!: Table<MealLog, number>;
+  waterLogs!: Table<WaterLog, string>;
 
   constructor() {
     super('forge_app_db');
@@ -24,6 +32,17 @@ export class ForgeAppDB extends Dexie {
       sessions: '++id, templateId, modality, status, startedAt',
       setLogs: '++id, sessionId, exerciseId, completedAt',
       appMeta: 'id',
+    });
+    this.version(2).stores({
+      exercises: '++id, modality, archived, updatedAt',
+      workoutTemplates: '++id, modality, updatedAt',
+      sessions: '++id, templateId, modality, status, startedAt',
+      setLogs: '++id, sessionId, exerciseId, completedAt',
+      appMeta: 'id',
+      dietGoals: 'id',
+      mealTemplates: '++id, archived, order, updatedAt',
+      mealLogs: '++id, date, templateId, consumedAt',
+      waterLogs: 'date',
     });
   }
 }
@@ -303,21 +322,219 @@ export async function abandonSession(sessionId: number): Promise<void> {
   });
 }
 
+export const DEFAULT_DIET_GOALS: Omit<DietGoals, 'updatedAt'> = {
+  id: 'default',
+  kcalTarget: 2450,
+  carbsTargetG: 200,
+  fatTargetG: 80,
+  proteinTargetG: 120,
+  waterTargetMl: 2500,
+};
+
+export async function getOrCreateDietGoals(): Promise<DietGoals> {
+  const existing = await db.dietGoals.get('default');
+  if (existing) return existing;
+
+  const initial: DietGoals = {
+    ...DEFAULT_DIET_GOALS,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.dietGoals.put(initial);
+  return initial;
+}
+
+export async function saveDietGoals(input: {
+  kcalTarget: number;
+  carbsTargetG: number;
+  fatTargetG: number;
+  proteinTargetG: number;
+  waterTargetMl?: number;
+}): Promise<void> {
+  await db.dietGoals.put({
+    id: 'default',
+    kcalTarget: Math.max(1, Math.round(input.kcalTarget)),
+    carbsTargetG: Math.max(0, Math.round(input.carbsTargetG)),
+    fatTargetG: Math.max(0, Math.round(input.fatTargetG)),
+    proteinTargetG: Math.max(0, Math.round(input.proteinTargetG)),
+    waterTargetMl: Math.max(
+      250,
+      Math.round(input.waterTargetMl ?? DEFAULT_DIET_GOALS.waterTargetMl ?? 2500)
+    ),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function adjustWaterForDate(
+  dateKey: string,
+  deltaMl: number
+): Promise<number> {
+  return db.transaction('rw', db.waterLogs, async () => {
+    const existing = await db.waterLogs.get(dateKey);
+    const nextMl = Math.max(0, Math.round((existing?.amountMl ?? 0) + deltaMl));
+    await db.waterLogs.put({
+      date: dateKey,
+      amountMl: nextMl,
+      updatedAt: new Date().toISOString(),
+    });
+    return nextMl;
+  });
+}
+
+export async function createMealTemplate(input: {
+  name: string;
+  scheduledTime?: string;
+  kcal: number;
+  carbsG: number;
+  fatG: number;
+  proteinG: number;
+}): Promise<number> {
+  const now = new Date().toISOString();
+  const count = await db.mealTemplates.count();
+  const time = input.scheduledTime?.trim() || undefined;
+  return db.mealTemplates.add({
+    name: input.name.trim(),
+    scheduledTime: time,
+    kcal: Math.max(0, Math.round(input.kcal)),
+    carbsG: Math.max(0, Math.round(input.carbsG)),
+    fatG: Math.max(0, Math.round(input.fatG)),
+    proteinG: Math.max(0, Math.round(input.proteinG)),
+    order: count + 1,
+    archived: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+}
+
+export async function updateMealTemplate(
+  id: number,
+  input: {
+    name: string;
+    scheduledTime?: string;
+    kcal: number;
+    carbsG: number;
+    fatG: number;
+    proteinG: number;
+  }
+): Promise<void> {
+  const time = input.scheduledTime?.trim() || undefined;
+  await db.mealTemplates.update(id, {
+    name: input.name.trim(),
+    scheduledTime: time,
+    kcal: Math.max(0, Math.round(input.kcal)),
+    carbsG: Math.max(0, Math.round(input.carbsG)),
+    fatG: Math.max(0, Math.round(input.fatG)),
+    proteinG: Math.max(0, Math.round(input.proteinG)),
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function archiveMealTemplate(id: number): Promise<void> {
+  await db.mealTemplates.update(id, {
+    archived: true,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function togglePlannedMealForDate(
+  template: MealTemplate,
+  dateKey: string
+): Promise<'logged' | 'unlogged'> {
+  if (template.id === undefined) return 'unlogged';
+  const templateId = template.id;
+
+  return db.transaction('rw', db.mealLogs, async () => {
+    const existing = await db.mealLogs
+      .where('date')
+      .equals(dateKey)
+      .filter((log) => log.templateId === templateId)
+      .first();
+
+    if (existing?.id !== undefined) {
+      await db.mealLogs.delete(existing.id);
+      return 'unlogged';
+    }
+
+    await db.mealLogs.add({
+      date: dateKey,
+      templateId,
+      name: template.name,
+      scheduledTime: template.scheduledTime,
+      kcal: template.kcal,
+      carbsG: template.carbsG,
+      fatG: template.fatG,
+      proteinG: template.proteinG,
+      consumedAt: new Date().toISOString(),
+    });
+    return 'logged';
+  });
+}
+
+export async function logQuickMeal(input: {
+  date: string;
+  name: string;
+  kcal: number;
+  carbsG: number;
+  fatG: number;
+  proteinG: number;
+}): Promise<number> {
+  return db.mealLogs.add({
+    date: input.date,
+    name: input.name.trim(),
+    kcal: Math.max(0, Math.round(input.kcal)),
+    carbsG: Math.max(0, Math.round(input.carbsG)),
+    fatG: Math.max(0, Math.round(input.fatG)),
+    proteinG: Math.max(0, Math.round(input.proteinG)),
+    consumedAt: new Date().toISOString(),
+  });
+}
+
+export async function deleteMealLog(id: number): Promise<void> {
+  await db.mealLogs.delete(id);
+}
+
 export async function exportAllBackupData(): Promise<ForgeBackupData> {
   return db.transaction(
     'r',
-    db.exercises,
-    db.workoutTemplates,
-    db.sessions,
-    db.setLogs,
+    [
+      db.exercises,
+      db.workoutTemplates,
+      db.sessions,
+      db.setLogs,
+      db.dietGoals,
+      db.mealTemplates,
+      db.mealLogs,
+      db.waterLogs,
+    ],
     async () => {
-      const [exercises, workoutTemplates, sessions, setLogs] = await Promise.all([
+      const [
+        exercises,
+        workoutTemplates,
+        sessions,
+        setLogs,
+        dietGoals,
+        mealTemplates,
+        mealLogs,
+        waterLogs,
+      ] = await Promise.all([
         db.exercises.toArray(),
         db.workoutTemplates.toArray(),
         db.sessions.toArray(),
         db.setLogs.toArray(),
+        db.dietGoals.get('default'),
+        db.mealTemplates.toArray(),
+        db.mealLogs.toArray(),
+        db.waterLogs.toArray(),
       ]);
-      return { exercises, workoutTemplates, sessions, setLogs };
+      return {
+        exercises,
+        workoutTemplates,
+        sessions,
+        setLogs,
+        dietGoals: dietGoals ?? null,
+        mealTemplates,
+        mealLogs,
+        waterLogs,
+      };
     },
   );
 }
@@ -337,13 +554,27 @@ export async function replaceAllDataFromBackup(
 ): Promise<void> {
   await db.transaction(
     'rw',
-    [db.exercises, db.workoutTemplates, db.sessions, db.setLogs, db.appMeta],
+    [
+      db.exercises,
+      db.workoutTemplates,
+      db.sessions,
+      db.setLogs,
+      db.appMeta,
+      db.dietGoals,
+      db.mealTemplates,
+      db.mealLogs,
+      db.waterLogs,
+    ],
     async () => {
       await Promise.all([
         db.exercises.clear(),
         db.workoutTemplates.clear(),
         db.sessions.clear(),
         db.setLogs.clear(),
+        db.dietGoals.clear(),
+        db.mealTemplates.clear(),
+        db.mealLogs.clear(),
+        db.waterLogs.clear(),
       ]);
 
       if (data.exercises.length > 0) {
@@ -357,6 +588,18 @@ export async function replaceAllDataFromBackup(
       }
       if (data.setLogs.length > 0) {
         await db.setLogs.bulkPut(data.setLogs);
+      }
+      if (data.dietGoals) {
+        await db.dietGoals.put(data.dietGoals);
+      }
+      if (data.mealTemplates && data.mealTemplates.length > 0) {
+        await db.mealTemplates.bulkPut(data.mealTemplates);
+      }
+      if (data.mealLogs && data.mealLogs.length > 0) {
+        await db.mealLogs.bulkPut(data.mealLogs);
+      }
+      if (data.waterLogs && data.waterLogs.length > 0) {
+        await db.waterLogs.bulkPut(data.waterLogs);
       }
 
       const meta = await getOrCreateAppMeta();
