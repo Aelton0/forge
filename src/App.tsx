@@ -171,9 +171,39 @@ export default function App() {
     onRegisteredSW(_swUrl, registration) {
       if (registration) {
         swRegRef.current = registration;
+        if (!activeSessionRef.current) {
+          void registration.update().catch(() => undefined);
+        }
       }
     },
   });
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloading = false;
+
+    const handleControllerChange = () => {
+      if (!hadController || reloading) return;
+      if (activeSessionRef.current) {
+        setNeedRefresh(true);
+        return;
+      }
+      reloading = true;
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.addEventListener(
+      'controllerchange',
+      handleControllerChange
+    );
+    return () => {
+      navigator.serviceWorker.removeEventListener(
+        'controllerchange',
+        handleControllerChange
+      );
+    };
+  }, [setNeedRefresh]);
 
   useEffect(() => {
     const handleVisibility = () => {
@@ -208,10 +238,17 @@ export default function App() {
         swRegRef.current ?? (await navigator.serviceWorker.getRegistration());
       if (reg?.waiting) {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      } else if (reg?.installing) {
+        const installing = reg.installing;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed') {
+            installing.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
       } else {
         await updateServiceWorker(true);
       }
-      window.setTimeout(reloadOnce, 1500);
+      window.setTimeout(reloadOnce, 5000);
     } else {
       reloadOnce();
     }
