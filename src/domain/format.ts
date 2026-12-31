@@ -20,3 +20,30 @@ export function formatDurationMmSs(totalSec: number): string {
   const secs = safe % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+export function splitTitleSubtitle(raw: string): {
+  title: string;
+  subtitle: string | null;
+} {
+  const trimmed = raw.trim();
+  const emDashIdx = trimmed.indexOf(' — ');
+  const hyphenIdx = trimmed.indexOf(' - ');
+
+  let sepIdx = -1;
+  if (emDashIdx !== -1 && hyphenIdx !== -1) {
+    sepIdx = Math.min(emDashIdx, hyphenIdx);
+  } else {
+    sepIdx = emDashIdx !== -1 ? emDashIdx : hyphenIdx;
+  }
+
+  if (sepIdx === -1) {
+    return { title: trimmed, subtitle: null };
+  }
+
+  const title = trimmed.slice(0, sepIdx).trim();
+  const subtitle = trimmed.slice(sepIdx + 3).trim();
+  if (!title) {
+    return { title: trimmed, subtitle: null };
+  }
+  return { title, subtitle: subtitle.length > 0 ? subtitle : null };
+}

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BottomSheet } from '../components/BottomSheet';
 import {
-  DropFillIcon,
   FatFillIcon,
   MiniFatIcon,
   MiniProteinIcon,
@@ -11,6 +10,7 @@ import {
   WheatFillIcon,
 } from '../components/ForgeIcons';
 import { HeroProgressRing } from '../components/HeroProgressRing';
+import { WaterLiquidCard } from '../components/WaterLiquidCard';
 import {
   adjustWaterForDate,
   archiveMealTemplate,
@@ -32,6 +32,7 @@ import {
   partitionDayMeals,
   toLocalDateKey,
 } from '../domain/dietLogic';
+import { splitTitleSubtitle } from '../domain/format';
 import type { MealLog, MealTemplate } from '../domain/types';
 
 export type DietSubTab = 'today' | 'plan' | 'goals';
@@ -290,6 +291,14 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
     parseNonNegInt(proteinInput)
   );
 
+  const ringAccentColor =
+    summary.overKcal > 0
+      ? '#F5B749'
+      : summary.plannedKcal > 0 &&
+          summary.consumedKcal / summary.plannedKcal >= 0.9
+        ? '#9EE838'
+        : '#FFFFFF';
+
   return (
     <div className="flex flex-col gap-4">
       {subTab === 'today' && (
@@ -361,10 +370,16 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
               target={summary.plannedKcal}
               label="Kcal consumidas"
               showTarget={false}
+              accentColor={ringAccentColor}
             />
 
             <div className="text-center">
-              <div className="num text-[18px] font-bold tracking-[-0.02em] text-white">
+              <div
+                className="num text-[18px] font-bold tracking-[-0.02em]"
+                style={{
+                  color: summary.overKcal > 0 ? '#F5B749' : '#FFFFFF',
+                }}
+              >
                 {summary.overKcal > 0
                   ? `+${summary.overKcal}`
                   : summary.remainingKcal}
@@ -390,8 +405,11 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                 style={{ backgroundColor: 'var(--track-empty)' }}
               >
                 <div
-                  className="h-full rounded-full bg-white transition-all"
-                  style={{ width: `${Math.round(summary.carbsRatio * 100)}%` }}
+                  className="h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{
+                    width: `${Math.round(summary.carbsRatio * 100)}%`,
+                    backgroundColor: summary.carbsRatio >= 1 ? '#9EE838' : '#FFFFFF',
+                  }}
                 />
               </div>
               <div className="num text-[13px] text-[var(--text-secondary)]">
@@ -410,8 +428,11 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                 style={{ backgroundColor: 'var(--track-empty)' }}
               >
                 <div
-                  className="h-full rounded-full bg-white transition-all"
-                  style={{ width: `${Math.round(summary.fatRatio * 100)}%` }}
+                  className="h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  style={{
+                    width: `${Math.round(summary.fatRatio * 100)}%`,
+                    backgroundColor: summary.fatRatio >= 1 ? '#9EE838' : '#FFFFFF',
+                  }}
                 />
               </div>
               <div className="num text-[13px] text-[var(--text-secondary)]">
@@ -430,9 +451,10 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                 style={{ backgroundColor: 'var(--track-empty)' }}
               >
                 <div
-                  className="h-full rounded-full bg-white transition-all"
+                  className="h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
                   style={{
                     width: `${Math.round(summary.proteinRatio * 100)}%`,
+                    backgroundColor: summary.proteinRatio >= 1 ? '#9EE838' : '#FFFFFF',
                   }}
                 />
               </div>
@@ -443,74 +465,12 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
           </section>
 
           <section aria-label="Controle de água">
-            <div
-              data-gl-glass="card"
-              className="frosted-card flex items-center gap-3.5 px-4 py-3.5"
-            >
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/[0.07]">
-                <DropFillIcon className="h-[22px] w-[22px]" />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-[15px] font-semibold text-white">
-                    Água
-                  </span>
-                  <span className="num text-[12px] text-[var(--text-secondary)]">
-                    {water.amountMl} / {water.targetMl} ml
-                  </span>
-                </div>
-                <div
-                  className="mt-2 h-[5px] w-full overflow-hidden rounded-full"
-                  style={{ backgroundColor: 'var(--track-empty)' }}
-                >
-                  <div
-                    className="h-full rounded-full bg-white transition-all"
-                    style={{ width: `${Math.round(water.ratio * 100)}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  data-gl-glass="circle"
-                  disabled={water.amountMl <= 0}
-                  onClick={() => void adjustWaterForDate(selectedDateKey, -250)}
-                  aria-label="Remover 250 ml de água"
-                  className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white disabled:opacity-40"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    className="h-4 w-4"
-                  >
-                    <path d="M5 12h14" />
-                  </svg>
-                </button>
-                <button
-                  type="button"
-                  data-gl-glass="circle"
-                  onClick={() => void adjustWaterForDate(selectedDateKey, 250)}
-                  aria-label="Adicionar 250 ml de água"
-                  className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    className="h-4 w-4"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </button>
-              </div>
-            </div>
+            <WaterLiquidCard
+              amountMl={water.amountMl}
+              targetMl={water.targetMl}
+              ratio={water.ratio}
+              onAdjust={(deltaMl) => void adjustWaterForDate(selectedDateKey, deltaMl)}
+            />
           </section>
 
           <button
@@ -562,27 +522,41 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                 Todas as refeições do plano foram registradas neste dia.
               </div>
             ) : (
-              upcoming.map((tpl) => {
+              upcoming.map((tpl, idx) => {
                 const badgeText = tpl.scheduledTime
                   ? tpl.scheduledTime
                   : tpl.name.trim().charAt(0).toUpperCase();
+                const parts = splitTitleSubtitle(tpl.name);
+                const isNext = idx === 0;
                 return (
                   <article
                     key={tpl.id}
                     data-gl-glass="card"
                     className="frosted-card flex items-center gap-3.5 px-4 py-3.5"
                   >
-                    <div className="num flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[12px] font-bold text-white/90">
+                    <div className="num flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-white/[0.07] text-[12px] font-bold text-white/90">
                       {badgeText}
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="num text-[11px] font-medium text-[var(--text-muted)]">
-                        {tpl.kcal} kcal
+                      <div className="flex items-center gap-2">
+                        <span className="num text-[11px] font-medium text-[var(--text-muted)]">
+                          {tpl.kcal} kcal
+                        </span>
+                        {isNext && (
+                          <span className="rounded-full bg-[#9EE838]/15 px-2 py-0.5 text-[10px] font-bold tracking-[0.06em] text-[#9EE838]">
+                            PRÓXIMA
+                          </span>
+                        )}
                       </div>
                       <h3 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-white">
-                        {tpl.name}
+                        {parts.title}
                       </h3>
+                      {parts.subtitle && (
+                        <p className="truncate text-[12px] text-[var(--text-muted)]">
+                          {parts.subtitle}
+                        </p>
+                      )}
                       <div className="num mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
                         <span className="inline-flex items-center gap-1">
                           <MiniWheatIcon />
@@ -642,27 +616,41 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
               </div>
             ) : (
               consumed.map((log) => {
-                const badgeText = log.scheduledTime
-                  ? log.scheduledTime
-                  : log.name.trim().charAt(0).toUpperCase();
+                const parts = splitTitleSubtitle(log.name);
                 return (
                   <article
                     key={log.id}
                     data-gl-glass="card"
-                    className="frosted-card flex items-center gap-3.5 px-4 py-3.5"
+                    className="frosted-card flex items-center gap-3.5 px-4 py-3.5 opacity-80"
                   >
-                    <div className="num flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/[0.11] text-[12px] font-bold text-white">
-                      {badgeText}
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[#9EE838]/15 text-[#9EE838]">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-5 w-5"
+                      >
+                        <path d="M5 12.5l4.5 4.5L19 7.5" />
+                      </svg>
                     </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="num text-[11px] font-medium text-[var(--text-muted)]">
+                        {log.scheduledTime ? `${log.scheduledTime} · ` : ''}
                         {log.kcal} kcal
                         {log.templateId === undefined ? ' · Avulsa' : ''}
                       </div>
                       <h3 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-white">
-                        {log.name}
+                        {parts.title}
                       </h3>
+                      {parts.subtitle && (
+                        <p className="truncate text-[12px] text-[var(--text-muted)]">
+                          {parts.subtitle}
+                        </p>
+                      )}
                       <div className="num mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
                         <span className="inline-flex items-center gap-1">
                           <MiniWheatIcon />
@@ -763,79 +751,63 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
               Nenhuma refeição cadastrada no plano ainda.
             </div>
           ) : (
-            activeTemplates.map((tpl) => (
-              <article
-                key={tpl.id}
-                data-gl-glass="card"
-                className="frosted-card flex items-center justify-between gap-3 px-4 py-3.5"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="num text-[11px] font-medium text-[var(--text-muted)]">
-                    {tpl.scheduledTime ? `${tpl.scheduledTime} · ` : ''}
-                    {tpl.kcal} kcal
+            activeTemplates.map((tpl) => {
+              const badgeText = tpl.scheduledTime
+                ? tpl.scheduledTime
+                : tpl.name.trim().charAt(0).toUpperCase();
+              const parts = splitTitleSubtitle(tpl.name);
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  data-gl-glass="card"
+                  onClick={() => openEditPlanModal(tpl)}
+                  className="frosted-card flex w-full items-center gap-3.5 px-4 py-3.5 text-left"
+                >
+                  <div className="num flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-white/[0.07] text-[12px] font-bold text-white/90">
+                    {badgeText}
                   </div>
-                  <h3 className="truncate text-[15px] font-semibold text-white">
-                    {tpl.name}
-                  </h3>
-                  <div className="num mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
-                    <span className="inline-flex items-center gap-1">
-                      <MiniWheatIcon /> {tpl.carbsG}g
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MiniFatIcon /> {tpl.fatG}g
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <MiniProteinIcon /> {tpl.proteinG}g
-                    </span>
-                  </div>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-gl-glass="circle"
-                    onClick={() => openEditPlanModal(tpl)}
-                    aria-label={`Editar ${tpl.name}`}
-                    className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white"
+                  <div className="min-w-0 flex-1">
+                    <div className="num text-[11px] font-medium text-[var(--text-muted)]">
+                      {tpl.kcal} kcal
+                    </div>
+                    <h3 className="truncate text-[15px] font-semibold text-white">
+                      {parts.title}
+                    </h3>
+                    {parts.subtitle && (
+                      <p className="truncate text-[12px] text-[var(--text-muted)]">
+                        {parts.subtitle}
+                      </p>
+                    )}
+                    <div className="num mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-secondary)]">
+                      <span className="inline-flex items-center gap-1">
+                        <MiniWheatIcon /> {tpl.carbsG}g
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <MiniFatIcon /> {tpl.fatG}g
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <MiniProteinIcon /> {tpl.proteinG}g
+                      </span>
+                    </div>
+                  </div>
+
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-white/40"
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="h-4 w-4"
-                    >
-                      <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    data-gl-glass="circle"
-                    onClick={() => {
-                      if (tpl.id !== undefined) {
-                        void archiveMealTemplate(tpl.id);
-                      }
-                    }}
-                    aria-label={`Arquivar ${tpl.name}`}
-                    className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-[var(--danger)]"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="h-4 w-4"
-                    >
-                      <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
-                    </svg>
-                  </button>
-                </div>
-              </article>
-            ))
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </button>
+              );
+            })
           )}
         </section>
       )}
@@ -995,6 +967,16 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
           includeTime
           submitLabel={editingTemplate ? 'Salvar alterações' : 'Salvar no plano'}
           onSubmit={handleSavePlanMeal}
+          onDelete={
+            editingTemplate?.id !== undefined
+              ? () => {
+                  if (editingTemplate.id !== undefined) {
+                    void archiveMealTemplate(editingTemplate.id);
+                  }
+                  setPlanSheetOpen(false);
+                }
+              : undefined
+          }
         />
       </BottomSheet>
     </div>
@@ -1008,6 +990,7 @@ interface MealFormFieldsProps {
   includeTime: boolean;
   submitLabel: string;
   onSubmit: (e: React.FormEvent) => Promise<void>;
+  onDelete?: () => void;
 }
 
 function MealFormFields({
@@ -1017,6 +1000,7 @@ function MealFormFields({
   includeTime,
   submitLabel,
   onSubmit,
+  onDelete,
 }: MealFormFieldsProps) {
   const estimated = estimateKcalFromMacros(
     parseNonNegInt(form.carbsG),
@@ -1148,6 +1132,16 @@ function MealFormFields({
       >
         {submitLabel}
       </button>
+
+      {onDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          className="min-h-[46px] w-full rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-5 text-sm font-semibold text-[var(--danger)]"
+        >
+          Remover do plano
+        </button>
+      )}
     </form>
   );
 }

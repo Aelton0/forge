@@ -31,11 +31,11 @@ export function BottomSheet({
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
-      className="fixed inset-0 z-50 mx-auto flex max-w-[430px] items-end justify-center bg-black/70 backdrop-blur-md"
+      className="sheet-backdrop-in fixed inset-0 z-50 mx-auto flex max-w-[430px] items-end justify-center bg-black/70 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[88dvh] w-full overflow-y-auto rounded-t-[28px] border-t border-white/15 px-[18px] pt-4 pb-[max(24px,env(safe-area-inset-bottom))] shadow-[0_-16px_40px_rgba(0,0,0,0.65)]"
+        className="sheet-slide-up max-h-[88dvh] w-full overflow-y-auto rounded-t-[28px] border-t border-white/15 px-[18px] pt-4 pb-[max(24px,env(safe-area-inset-bottom))] shadow-[0_-16px_40px_rgba(0,0,0,0.65)]"
         style={{
           background:
             'linear-gradient(175deg, rgba(26, 33, 28, 0.97) 0%, rgba(11, 15, 12, 0.99) 100%)',

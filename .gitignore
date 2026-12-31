@@ -5,4 +5,6 @@ dist/
 *.tsbuildinfo
 forge-backup-*.txt
 forge-backup-*.json
+forge-plano-*.txt
+qa/seed-backup.json
 .DS_Store

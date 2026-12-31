@@ -1,5 +1,5 @@
 import { formatDecimalPtBr } from './format';
-import type { Session, SetLog } from './types';
+import type { Session, SetLog, WorkoutTemplate } from './types';
 
 export interface WeekDayItem {
   key: string;
@@ -203,4 +203,34 @@ export function formatLastPerformedLabel(
   if (diffDays <= 0) return 'Hoje';
   if (diffDays === 1) return 'Ontem';
   return `Há ${diffDays} dias`;
+}
+
+export function pickSuggestedWorkout(
+  templates: WorkoutTemplate[],
+  sessions: Session[]
+): WorkoutTemplate | null {
+  if (templates.length === 0) return null;
+
+  const templateIds = new Set(
+    templates.map((t) => t.id).filter((id): id is number => id !== undefined)
+  );
+
+  const latestCompleted = sessions
+    .filter(
+      (s) =>
+        s.status === 'completed' &&
+        s.templateId !== undefined &&
+        templateIds.has(s.templateId)
+    )
+    .sort((a, b) =>
+      (b.finishedAt ?? b.startedAt).localeCompare(a.finishedAt ?? a.startedAt)
+    )[0];
+
+  if (!latestCompleted) {
+    return templates[0];
+  }
+
+  const idx = templates.findIndex((t) => t.id === latestCompleted.templateId);
+  if (idx === -1) return templates[0];
+  return templates[(idx + 1) % templates.length];
 }

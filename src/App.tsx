@@ -54,7 +54,6 @@ export default function App() {
   const [historyExerciseId, setHistoryExerciseId] = useState<number | null>(null);
   const [inWorkoutView, setInWorkoutView] = useState<boolean>(false);
   const [isUpdatingSw, setIsUpdatingSw] = useState<boolean>(false);
-  const [statusToast, setStatusToast] = useState<string | null>(null);
   const lastAutoOpenedSessionIdRef = useRef<number | null>(null);
   const navRef = useRef<NavState>(DEFAULT_NAV);
   const activeSessionRef = useRef<boolean>(false);
@@ -306,16 +305,6 @@ export default function App() {
     }
   }
 
-  function showBriefStatus() {
-    const msg = isOnline
-      ? 'Online · Dados locais sincronizados'
-      : 'Modo Offline ativo · Dados locais';
-    setStatusToast(msg);
-    window.setTimeout(() => {
-      setStatusToast((cur) => (cur === msg ? null : cur));
-    }, 2200);
-  }
-
   if (activeSession && inWorkoutView) {
     return (
       <ActiveWorkoutPage
@@ -336,12 +325,6 @@ export default function App() {
         refreshKey={`${module}-${workoutSubTab}-${dietSubTab}-${Boolean(needRefresh)}-${Boolean(backupReminder.shouldWarn)}-${Boolean(activeSession)}`}
       />
 
-      {statusToast && (
-        <div className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full border border-white/20 bg-[#121613]/95 px-4 py-2 text-xs font-semibold whitespace-nowrap text-white shadow-xl backdrop-blur-md">
-          {statusToast}
-        </div>
-      )}
-
       <div className="relative z-[2] flex flex-1 flex-col gap-4 px-[18px] pt-[max(20px,env(safe-area-inset-top))] pb-28">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -351,27 +334,11 @@ export default function App() {
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={showBriefStatus}
-            data-gl-glass="circle"
-            aria-label={isOnline ? 'Status: Online' : 'Status: Offline'}
-            className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-              className="h-5 w-5"
-            >
-              <circle cx="12" cy="8" r="3.6" />
-              <path d="M5.5 19.5c1.3-3 3.7-4.5 6.5-4.5s5.2 1.5 6.5 4.5" />
-            </svg>
-          </button>
+          {!isOnline && (
+            <span className="rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
+              Offline
+            </span>
+          )}
         </header>
 
         {needRefresh && !activeSession && (
@@ -463,7 +430,11 @@ export default function App() {
         )}
 
         <main className="flex-1">
-          {module === 'workouts' && workoutSubTab === 'dashboard' && (
+          <div
+            key={`${module}-${workoutSubTab}-${dietSubTab}`}
+            className="view-enter"
+          >
+            {module === 'workouts' && workoutSubTab === 'dashboard' && (
             <WorkoutsPage
               onGoToExercises={() =>
                 navigate({
@@ -530,6 +501,7 @@ export default function App() {
               hasActiveSession={Boolean(activeSession)}
             />
           )}
+          </div>
         </main>
       </div>
 

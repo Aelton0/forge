@@ -2,14 +2,10 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BottomSheet } from '../components/BottomSheet';
 import {
-  AdherenceFillIcon,
   MiniClockIcon,
   MiniDumbbellIcon,
   MiniLayersIcon,
-  SetsFillIcon,
-  TrophyFillIcon,
 } from '../components/ForgeIcons';
-import { HeroProgressRing } from '../components/HeroProgressRing';
 import {
   createWorkoutTemplate,
   db,
@@ -20,7 +16,9 @@ import {
   buildCurrentWeekDays,
   computeDashboardMetrics,
   formatLastPerformedLabel,
+  pickSuggestedWorkout,
 } from '../domain/dashboardLogic';
+import { splitTitleSubtitle } from '../domain/format';
 import type {
   Exercise,
   Session,
@@ -166,12 +164,41 @@ export function WorkoutsPage({
     )
   );
   const prsProgressPct = Math.min(100, Math.round((metrics.monthlyPrCount / 6) * 100));
+  const suggestedWorkout = useMemo(
+    () => pickSuggestedWorkout(templates, sessions),
+    [templates, sessions]
+  );
+  const trainedToday = Boolean(
+    weekDays.find((d) => d.isToday)?.hasCompletedWorkout
+  );
+  const activeSessionParts = activeSession
+    ? splitTitleSubtitle(activeSession.name)
+    : null;
+  const suggestedParts = suggestedWorkout
+    ? splitTitleSubtitle(suggestedWorkout.name)
+    : null;
+  const suggestedTotalSets = suggestedWorkout
+    ? suggestedWorkout.items.reduce((acc, item) => acc + item.targetSets, 0)
+    : 0;
+  const suggestedEstMin = suggestedWorkout
+    ? Math.max(15, suggestedTotalSets * 3)
+    : 0;
 
   return (
     <div className="flex flex-col">
       <div className="-mx-1.5 mb-3 grid grid-cols-7 items-center justify-items-center gap-1">
         {weekDays.map((d) => {
           const active = activeDayKey === d.key;
+          const dotColor = d.hasCompletedWorkout
+            ? '#9EE838'
+            : active
+              ? '#ffffff'
+              : 'transparent';
+          const dotShadow = d.hasCompletedWorkout
+            ? '0 0 8px rgba(158, 232, 56, 0.85)'
+            : active
+              ? '0 0 8px rgba(255,255,255,0.95)'
+              : 'none';
           return (
             <button
               key={d.key}
@@ -193,8 +220,8 @@ export function WorkoutsPage({
               <span
                 className="mt-0.5 h-[5px] w-[5px] rounded-full"
                 style={{
-                  backgroundColor: active ? '#ffffff' : 'transparent',
-                  boxShadow: active ? '0 0 8px rgba(255,255,255,0.95)' : 'none',
+                  backgroundColor: dotColor,
+                  boxShadow: dotShadow,
                 }}
               />
             </button>
@@ -202,141 +229,191 @@ export function WorkoutsPage({
         })}
       </div>
 
-      <div className="mt-1 mb-[18px] grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-        <div className="text-center">
-          <div className="num text-[19px] font-semibold text-white">
-            {metrics.weeklyVolumeLabel}
-          </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-            Volume
-          </div>
-        </div>
-
-        <HeroProgressRing
-          completed={metrics.weeklyWorkouts}
-          target={metrics.weeklyWorkoutTarget}
-          label="Treinos na semana"
-        />
-
-        <div className="text-center">
-          <div className="num text-[19px] font-semibold text-white">
-            {metrics.streakDays} d
-          </div>
-          <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-            Sequência
-          </div>
-        </div>
-      </div>
-
-      <div className="mb-3.5 grid grid-cols-3 gap-2.5">
-        <div
-          data-gl-glass="frosted"
-          className="frosted-tile flex min-h-[148px] flex-col items-center justify-between gap-2.5 px-3 pt-[22px] pb-5 text-center"
+      {activeSession && activeSessionParts ? (
+        <section
+          data-gl-glass="card"
+          className="frosted-card mb-3.5 flex flex-col gap-3 p-4"
         >
-          <SetsFillIcon />
-          <div className="text-[15px] font-medium text-white">Séries</div>
-          <div className="h-[5px] w-full overflow-hidden rounded-full bg-[var(--track-empty)]">
-            <span
-              className="block h-full rounded-full bg-white"
-              style={{ width: `${setsProgressPct}%` }}
-            />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold tracking-[0.08em] text-[#9EE838] uppercase">
+              Em andamento
+            </span>
+            <span className="num text-[12px] text-[var(--text-muted)]">
+              {metrics.weeklyWorkouts}/{metrics.weeklyWorkoutTarget} na semana
+            </span>
           </div>
-          <div className="num text-[13px] text-[var(--text-secondary)]">
-            {metrics.weeklySets} / {metrics.weeklySetsTarget}
+          <div>
+            <h2 className="text-[22px] leading-[1.15] font-bold tracking-[-0.02em] text-white">
+              {activeSessionParts.title}
+            </h2>
+            {activeSessionParts.subtitle && (
+              <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+                {activeSessionParts.subtitle}
+              </p>
+            )}
           </div>
-        </div>
-
-        <div
-          data-gl-glass="frosted"
-          className="frosted-tile flex min-h-[148px] flex-col items-center justify-between gap-2.5 px-3 pt-[22px] pb-5 text-center"
-        >
-          <AdherenceFillIcon />
-          <div className="text-[15px] font-medium text-white">Aderência</div>
-          <div className="h-[5px] w-full overflow-hidden rounded-full bg-[var(--track-empty)]">
-            <span
-              className="block h-full rounded-full bg-white"
-              style={{ width: `${metrics.adherencePct}%` }}
-            />
-          </div>
-          <div className="num text-[13px] text-[var(--text-secondary)]">
-            {metrics.adherencePct}%
-          </div>
-        </div>
-
-        <div
-          data-gl-glass="frosted"
-          className="frosted-tile flex min-h-[148px] flex-col items-center justify-between gap-2.5 px-3 pt-[22px] pb-5 text-center"
-        >
-          <TrophyFillIcon />
-          <div className="text-[15px] font-medium text-white">PRs no mês</div>
-          <div className="h-[5px] w-full overflow-hidden rounded-full bg-[var(--track-empty)]">
-            <span
-              className="block h-full rounded-full bg-white"
-              style={{ width: `${prsProgressPct}%` }}
-            />
-          </div>
-          <div className="num text-[13px] text-[var(--text-secondary)]">
-            {metrics.monthlyPrCount}{' '}
-            {metrics.monthlyPrCount === 1 ? 'recorde' : 'recordes'}
-          </div>
-        </div>
-      </div>
-
-      {activeSession ? (
-        <div className="mb-[22px] flex flex-col gap-2.5">
           <button
             type="button"
             data-gl-glass="pill"
             onClick={onResumeSession}
             className="liquid-pill flex min-h-[50px] w-full items-center justify-center gap-2 px-5 text-[14px] font-semibold text-white"
           >
-            <span>Retomar treino · {activeSession.name}</span>
-          </button>
-          <button
-            type="button"
-            data-gl-glass="pill"
-            onClick={openNew}
-            className="liquid-pill flex min-h-[50px] w-full items-center justify-center gap-2 px-5 text-[14px] font-semibold text-white"
-          >
             <svg
               viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              className="h-[18px] w-[18px]"
+              fill="currentColor"
+              aria-hidden="true"
+              className="h-4 w-4 translate-x-[1px]"
             >
-              <path d="M12 5v14M5 12h14" />
+              <path d="M8 5.5v13l10-6.5-10-6.5z" />
             </svg>
-            <span>Novo Treino</span>
+            <span>Retomar Treino</span>
           </button>
-        </div>
-      ) : (
-        <div className="mb-[22px]">
-          <button
-            type="button"
-            data-gl-glass="pill"
-            onClick={openNew}
-            className="liquid-pill flex min-h-[50px] w-full items-center justify-center gap-2 px-5 text-[14px] font-semibold text-white"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              className="h-[18px] w-[18px]"
+        </section>
+      ) : suggestedWorkout && suggestedParts ? (
+        <section
+          data-gl-glass="card"
+          className="frosted-card mb-3.5 flex flex-col gap-3 p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`text-[11px] font-bold tracking-[0.08em] uppercase ${
+                trainedToday ? 'text-[#9EE838]' : 'text-[var(--text-muted)]'
+              }`}
             >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span>Novo Treino</span>
-          </button>
-        </div>
-      )}
+              {trainedToday ? 'Concluído hoje · Próximo' : 'Próximo treino'}
+            </span>
+            <span className="num text-[12px] text-[var(--text-muted)]">
+              {metrics.weeklyWorkouts}/{metrics.weeklyWorkoutTarget} na semana
+            </span>
+          </div>
 
-      <h2 className="mb-3 text-[19px] font-bold tracking-[-0.02em] text-white">
-        Seus Treinos
-      </h2>
+          <div>
+            <h2 className="text-[22px] leading-[1.15] font-bold tracking-[-0.02em] text-white">
+              {suggestedParts.title}
+            </h2>
+            {suggestedParts.subtitle && (
+              <p className="mt-0.5 text-[13px] text-[var(--text-secondary)]">
+                {suggestedParts.subtitle}
+              </p>
+            )}
+          </div>
+
+          <div className="num flex flex-wrap items-center gap-3 text-[12px] text-[var(--text-secondary)]">
+            <span className="inline-flex items-center gap-1.5">
+              <MiniDumbbellIcon />
+              {suggestedWorkout.items.length} exerc.
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MiniLayersIcon />
+              {suggestedTotalSets} séries
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MiniClockIcon />
+              ~{suggestedEstMin} min
+            </span>
+          </div>
+
+          <button
+            type="button"
+            data-gl-glass="pill"
+            onClick={() => onStartWorkout(suggestedWorkout)}
+            className="liquid-pill flex min-h-[50px] w-full items-center justify-center gap-2 px-5 text-[14px] font-semibold text-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              aria-hidden="true"
+              className="h-4 w-4 translate-x-[1px]"
+            >
+              <path d="M8 5.5v13l10-6.5-10-6.5z" />
+            </svg>
+            <span>Iniciar Treino</span>
+          </button>
+        </section>
+      ) : null}
+
+      <div className="mb-5 grid grid-cols-3 gap-2.5">
+        <div
+          data-gl-glass="frosted"
+          className="frosted-tile flex min-h-[104px] flex-col justify-between gap-2 px-3 py-3.5 text-center"
+        >
+          <div className="text-[12px] font-medium text-[var(--text-muted)]">
+            Volume
+          </div>
+          <div className="num text-[18px] font-bold text-white">
+            {metrics.weeklyVolumeLabel}
+          </div>
+          <div className="num text-[11px] text-[var(--text-secondary)]">
+            Seq. {metrics.streakDays} d
+          </div>
+        </div>
+
+        <div
+          data-gl-glass="frosted"
+          className="frosted-tile flex min-h-[104px] flex-col justify-between gap-2 px-3 py-3.5 text-center"
+        >
+          <div className="text-[12px] font-medium text-[var(--text-muted)]">
+            Séries
+          </div>
+          <div className="h-[5px] w-full overflow-hidden rounded-full bg-[var(--track-empty)]">
+            <span
+              className="block h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                width: `${setsProgressPct}%`,
+                backgroundColor: setsProgressPct >= 100 ? '#9EE838' : '#ffffff',
+              }}
+            />
+          </div>
+          <div className="num text-[12px] text-[var(--text-secondary)]">
+            {metrics.weeklySets} / {metrics.weeklySetsTarget}
+          </div>
+        </div>
+
+        <div
+          data-gl-glass="frosted"
+          className="frosted-tile flex min-h-[104px] flex-col justify-between gap-2 px-3 py-3.5 text-center"
+        >
+          <div className="text-[12px] font-medium text-[var(--text-muted)]">
+            PRs mês
+          </div>
+          <div className="h-[5px] w-full overflow-hidden rounded-full bg-[var(--track-empty)]">
+            <span
+              className="block h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                width: `${prsProgressPct}%`,
+                backgroundColor: metrics.monthlyPrCount > 0 ? '#9EE838' : '#ffffff',
+              }}
+            />
+          </div>
+          <div className="num text-[12px] text-[var(--text-secondary)]">
+            {metrics.monthlyPrCount}{' '}
+            {metrics.monthlyPrCount === 1 ? 'recorde' : 'recordes'}
+          </div>
+        </div>
+      </div>
+
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-[19px] font-bold tracking-[-0.02em] text-white">
+          Seus Treinos
+        </h2>
+        <button
+          type="button"
+          onClick={openNew}
+          className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white/90 hover:bg-white/10"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            className="h-3.5 w-3.5"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>Novo</span>
+        </button>
+      </div>
 
       {templates.length === 0 ? (
         <div
@@ -369,6 +446,8 @@ export function WorkoutsPage({
             const lastLabel = formatLastPerformedLabel(sessions, tpl.id);
             const badgeLetter =
               BADGE_LETTERS[index % BADGE_LETTERS.length] ?? 'T';
+            const parts = splitTitleSubtitle(tpl.name);
+            const doneToday = lastLabel === 'Hoje';
 
             return (
               <div
@@ -380,7 +459,11 @@ export function WorkoutsPage({
                   type="button"
                   onClick={() => openEdit(tpl)}
                   title="Editar treino"
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/[0.07] text-[16px] font-bold text-[rgba(245,247,245,0.9)]"
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[16px] font-bold ${
+                    doneToday
+                      ? 'bg-[#9EE838]/15 text-[#9EE838]'
+                      : 'bg-white/[0.07] text-[rgba(245,247,245,0.9)]'
+                  }`}
                 >
                   {badgeLetter}
                 </button>
@@ -389,12 +472,21 @@ export function WorkoutsPage({
                   onClick={() => openEdit(tpl)}
                   className="min-w-0 flex-1 cursor-pointer"
                 >
-                  <div className="mb-0.5 text-[11px] text-[var(--text-muted)]">
+                  <div
+                    className={`mb-0.5 text-[11px] font-medium ${
+                      doneToday ? 'text-[#9EE838]' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
                     {lastLabel}
                   </div>
                   <div className="truncate text-[15px] font-semibold text-white">
-                    {tpl.name}
+                    {parts.title}
                   </div>
+                  {parts.subtitle && (
+                    <div className="truncate text-[12px] text-[var(--text-muted)]">
+                      {parts.subtitle}
+                    </div>
+                  )}
                   <div className="num mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-[var(--text-secondary)]">
                     <span className="inline-flex items-center gap-1.5">
                       <MiniDumbbellIcon />

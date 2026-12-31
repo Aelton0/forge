@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatDecimalPtBr, formatDurationMmSs, parseDecimalPtBr } from '../format';
+import {
+  formatDecimalPtBr,
+  formatDurationMmSs,
+  parseDecimalPtBr,
+  splitTitleSubtitle,
+} from '../format';
 
 describe('formatDecimalPtBr', () => {
   it('formata decimais com vírgula e inteiros sem zero à direita', () => {
@@ -26,5 +31,22 @@ describe('formatDurationMmSs', () => {
     expect(formatDurationMmSs(90)).toBe('01:30');
     expect(formatDurationMmSs(0)).toBe('00:00');
     expect(formatDurationMmSs(125)).toBe('02:05');
+  });
+});
+
+describe('splitTitleSubtitle', () => {
+  it('separa título e subtítulo em travessão ou hífen com espaços', () => {
+    expect(splitTitleSubtitle('Lower A — Quadríceps + Core')).toEqual({
+      title: 'Lower A',
+      subtitle: 'Quadríceps + Core',
+    });
+    expect(splitTitleSubtitle('Almoço - Frango e Arroz')).toEqual({
+      title: 'Almoço',
+      subtitle: 'Frango e Arroz',
+    });
+    expect(splitTitleSubtitle('Treino Único')).toEqual({
+      title: 'Treino Único',
+      subtitle: null,
+    });
   });
 });

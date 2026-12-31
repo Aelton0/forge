@@ -3,8 +3,9 @@ import {
   buildCurrentWeekDays,
   computeDashboardMetrics,
   formatLastPerformedLabel,
+  pickSuggestedWorkout,
 } from '../dashboardLogic';
-import type { Session, SetLog } from '../types';
+import type { Session, SetLog, WorkoutTemplate } from '../types';
 
 describe('dashboardLogic', () => {
   it('retorna 7 dias da semana e métricas zeradas quando não há sessões', () => {
@@ -112,5 +113,57 @@ describe('dashboardLogic', () => {
     expect(metrics.monthlyPrCount).toBe(1);
     expect(formatLastPerformedLabel(sessions, 10, ref)).toBe('Hoje');
     expect(formatLastPerformedLabel(sessions, 99, ref)).toBe('Novo');
+  });
+
+  it('sugere o próximo treino da rotação com base na última sessão concluída', () => {
+    const templates: WorkoutTemplate[] = [
+      {
+        id: 1,
+        name: 'Lower A — Quadríceps',
+        modality: 'strength',
+        items: [],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+      {
+        id: 2,
+        name: 'Upper — Superior',
+        modality: 'strength',
+        items: [],
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+    expect(pickSuggestedWorkout([], [])).toBeNull();
+    expect(pickSuggestedWorkout(templates, [])?.id).toBe(1);
+
+    const sessions: Session[] = [
+      {
+        id: 1,
+        templateId: 1,
+        name: 'Lower A',
+        modality: 'strength',
+        status: 'completed',
+        startedAt: '2026-12-30T10:00:00.000Z',
+        finishedAt: '2026-12-30T11:00:00.000Z',
+        activeExerciseIndex: 0,
+      },
+    ];
+    expect(pickSuggestedWorkout(templates, sessions)?.id).toBe(2);
+
+    const wrapSessions: Session[] = [
+      ...sessions,
+      {
+        id: 2,
+        templateId: 2,
+        name: 'Upper',
+        modality: 'strength',
+        status: 'completed',
+        startedAt: '2026-12-31T10:00:00.000Z',
+        finishedAt: '2026-12-31T11:00:00.000Z',
+        activeExerciseIndex: 0,
+      },
+    ];
+    expect(pickSuggestedWorkout(templates, wrapSessions)?.id).toBe(1);
   });
 });
