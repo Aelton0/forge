@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ActiveExerciseFocusView } from '../components/ActiveExerciseFocusView';
 import { BottomSheet } from '../components/BottomSheet';
-import { ExerciseFormSheet } from '../components/ExerciseFormSheet';
 import { LiquidGlassBackdrop } from '../components/LiquidGlassBackdrop';
 import { WorkoutOverviewList } from '../components/WorkoutOverviewList';
 import {
@@ -122,7 +121,6 @@ export function ActiveWorkoutPage({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [restCompletedAlert, setRestCompletedAlert] = useState(false);
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
-  const [editExerciseOpen, setEditExerciseOpen] = useState(false);
 
   const prevRemainingRef = useRef<number>(0);
 
@@ -367,7 +365,7 @@ export function ActiveWorkoutPage({
     >
       <LiquidGlassBackdrop
         containerRef={containerRef}
-        refreshKey={`${viewMode}-${activeIdx}-${activeSetLogs.length}-${confirmFinishOpen}-${editExerciseOpen}`}
+        refreshKey={`${viewMode}-${activeIdx}-${activeSetLogs.length}-${confirmFinishOpen}`}
       />
 
       <div className="relative z-[2] flex flex-1 flex-col gap-3.5 px-[18px] pt-[max(16px,env(safe-area-inset-top))] pb-28">
@@ -462,7 +460,6 @@ export function ActiveWorkoutPage({
             onAddRest={handleAddRest}
             onClearRest={handleClearRest}
             onUndoLast={() => void handleUndoLast()}
-            onEditExercise={() => setEditExerciseOpen(true)}
             onBackToOverview={() => setViewMode('overview')}
             onGoToNextIncomplete={() => {
               if (nextIncompleteIndex !== null) {
@@ -493,12 +490,6 @@ export function ActiveWorkoutPage({
           </button>
         </div>
       )}
-
-      <ExerciseFormSheet
-        open={editExerciseOpen}
-        exercise={currentExercise ?? null}
-        onClose={() => setEditExerciseOpen(false)}
-      />
 
       <BottomSheet
         open={confirmFinishOpen}

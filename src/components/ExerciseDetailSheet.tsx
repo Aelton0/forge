@@ -9,7 +9,6 @@ interface ExerciseDetailSheetProps {
   exercise: Exercise | null;
   prKg?: number;
   onClose: () => void;
-  onEdit: (exercise: Exercise) => void;
   onOpenHistory: (exerciseId: number) => void;
 }
 
@@ -18,7 +17,6 @@ export function ExerciseDetailSheet({
   exercise,
   prKg,
   onClose,
-  onEdit,
   onOpenHistory,
 }: ExerciseDetailSheetProps) {
   if (!exercise) return null;
@@ -46,40 +44,26 @@ export function ExerciseDetailSheet({
           )}
         </div>
 
-        <ExerciseDetailsCard
-          prescription={prescription}
-          onEditDetails={() => {
-            onClose();
-            onEdit(exercise);
-          }}
-        />
+        <ExerciseDetailsCard prescription={prescription} />
 
-        <div className="grid grid-cols-2 gap-2.5 pt-1">
+        <p className="m-0 text-center text-[11px] text-[var(--text-muted)]">
+          Detalhes sincronizados da planilha
+        </p>
+
+        {exercise.id !== undefined && (
           <button
             type="button"
             onClick={() => {
               onClose();
-              onEdit(exercise);
+              if (exercise.id !== undefined) {
+                onOpenHistory(exercise.id);
+              }
             }}
-            className="min-h-[48px] rounded-full border border-white/25 bg-white/10 text-sm font-semibold text-white"
+            className="min-h-[48px] w-full rounded-full border border-white/20 bg-white/[0.08] text-sm font-semibold text-white"
           >
-            Editar exercício
+            Ver histórico
           </button>
-          {exercise.id !== undefined && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                if (exercise.id !== undefined) {
-                  onOpenHistory(exercise.id);
-                }
-              }}
-              className="min-h-[48px] rounded-full border border-white/15 bg-white/[0.05] text-sm font-semibold text-[var(--text-secondary)]"
-            >
-              Ver histórico
-            </button>
-          )}
-        </div>
+        )}
       </div>
     </BottomSheet>
   );

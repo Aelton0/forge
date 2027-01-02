@@ -7,10 +7,7 @@ import {
   MiniLayersIcon,
 } from '../components/ForgeIcons';
 import {
-  createWorkoutTemplate,
   db,
-  deleteWorkoutTemplate,
-  updateWorkoutTemplate,
 } from '../db/database';
 import {
   buildCurrentWeekDays,
@@ -20,15 +17,12 @@ import {
 } from '../domain/dashboardLogic';
 import {
   resolveExercisePrescription,
-  TRAINING_TECHNIQUES,
-  type TrainingTechnique,
 } from '../domain/exerciseMeta';
 import { formatDurationMmSs, splitTitleSubtitle } from '../domain/format';
 import type {
   Exercise,
   Session,
   SetLog,
-  WorkoutItem,
   WorkoutTemplate,
 } from '../domain/types';
 
@@ -42,7 +36,6 @@ interface WorkoutsPageProps {
 const BADGE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 export function WorkoutsPage({
-  onGoToExercises,
   activeSession,
   onStartWorkout,
   onResumeSession,
@@ -69,15 +62,9 @@ export function WorkoutsPage({
   );
 
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [name, setName] = useState('');
-  const [items, setItems] = useState<WorkoutItem[]>([]);
-  const [expandedItemIndex, setExpandedItemIndex] = useState<number | null>(
+  const [previewTarget, setPreviewTarget] = useState<WorkoutTemplate | null>(
     null,
   );
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<WorkoutTemplate | null>(null);
 
   const exerciseMap = useMemo(
     () => new Map(exercises.map((e) => [e.id!, e])),
@@ -95,98 +82,6 @@ export function WorkoutsPage({
     () => computeDashboardMetrics(sessions, setLogs),
     [sessions, setLogs]
   );
-
-  function openNew() {
-    setEditingId(null);
-    setName('');
-    setItems([]);
-    setExpandedItemIndex(null);
-    setErrorMsg(null);
-    setSheetOpen(true);
-  }
-
-  function openEdit(tpl: WorkoutTemplate) {
-    setEditingId(tpl.id ?? null);
-    setName(tpl.name);
-    setItems(tpl.items.map((item) => ({ ...item })));
-    setExpandedItemIndex(null);
-    setErrorMsg(null);
-    setSheetOpen(true);
-  }
-
-  function addExerciseToWorkout(exerciseId: number) {
-    setItems((prev) => [...prev, { exerciseId, targetSets: 3 }]);
-  }
-
-  function updateItemSets(index: number, delta: number) {
-    setItems((prev) =>
-      prev.map((item, idx) =>
-        idx === index
-          ? {
-              ...item,
-              targetSets: Math.max(1, Math.min(20, item.targetSets + delta)),
-            }
-          : item
-      )
-    );
-  }
-
-  function moveItem(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= items.length) return;
-    setItems((prev) => {
-      const next = [...prev];
-      const [removed] = next.splice(index, 1);
-      next.splice(target, 0, removed);
-      return next;
-    });
-  }
-
-  function updateItemPatch(index: number, patch: Partial<WorkoutItem>) {
-    setItems((prev) =>
-      prev.map((item, idx) => (idx === index ? { ...item, ...patch } : item)),
-    );
-  }
-
-  function removeItem(index: number) {
-    setItems((prev) => prev.filter((_, idx) => idx !== index));
-    setExpandedItemIndex((prev) => {
-      if (prev === null) return null;
-      if (prev === index) return null;
-      return prev > index ? prev - 1 : prev;
-    });
-  }
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setErrorMsg('Informe o nome do treino.');
-      return;
-    }
-    if (items.length === 0) {
-      setErrorMsg('Adicione pelo menos um exercício ao treino.');
-      return;
-    }
-
-    const sanitizedItems: WorkoutItem[] = items.map((item) => ({
-      ...item,
-      targetRepRange: item.targetRepRange?.trim() || undefined,
-      targetRir: item.targetRir?.trim() || undefined,
-      notes: item.notes?.trim() || undefined,
-    }));
-
-    if (editingId !== null) {
-      await updateWorkoutTemplate(editingId, {
-        name: trimmed,
-        items: sanitizedItems,
-      });
-    } else {
-      await createWorkoutTemplate({ name: trimmed, items: sanitizedItems });
-    }
-    setSheetOpen(false);
-    setEditingId(null);
-  }
 
   const setsProgressPct = Math.min(
     100,
@@ -427,44 +322,21 @@ export function WorkoutsPage({
         <h2 className="text-[19px] font-bold tracking-[-0.02em] text-white">
           Seus Treinos
         </h2>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white/90 hover:bg-white/10"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            className="h-3.5 w-3.5"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          <span>Novo</span>
-        </button>
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+          Via planilha
+        </span>
       </div>
 
       {templates.length === 0 ? (
         <div
           data-gl-glass="card"
-          className="frosted-card flex flex-col gap-3 p-4 text-sm text-[var(--text-muted)]"
+          className="frosted-card flex flex-col gap-2 p-4 text-sm text-[var(--text-muted)]"
         >
           <p className="m-0">
-            Nenhum treino montado ainda. Crie um treino acima ou cadastre seus
-            exercícios primeiro.
+            Nenhum treino sincronizado ainda. Vá em{' '}
+            <strong className="text-white">Ajustes → Puxar plano</strong> para
+            carregar seus treinos da planilha.
           </p>
-          {exercises.length === 0 && (
-            <button
-              type="button"
-              data-gl-glass="pill"
-              onClick={onGoToExercises}
-              className="liquid-pill min-h-[48px] px-4 text-sm font-semibold text-white"
-            >
-              Ir para Exercícios
-            </button>
-          )}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
@@ -488,8 +360,8 @@ export function WorkoutsPage({
               >
                 <button
                   type="button"
-                  onClick={() => openEdit(tpl)}
-                  title="Editar treino"
+                  onClick={() => setPreviewTarget(tpl)}
+                  title="Ver exercícios do treino"
                   className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[16px] font-bold ${
                     doneToday
                       ? 'bg-[#9EE838]/15 text-[#9EE838]'
@@ -500,7 +372,7 @@ export function WorkoutsPage({
                 </button>
 
                 <div
-                  onClick={() => openEdit(tpl)}
+                  onClick={() => setPreviewTarget(tpl)}
                   className="min-w-0 flex-1 cursor-pointer"
                 >
                   <div
@@ -560,364 +432,84 @@ export function WorkoutsPage({
       )}
 
       <BottomSheet
-        open={sheetOpen}
-        title={editingId !== null ? 'Editar treino' : 'Novo treino'}
-        onClose={() => setSheetOpen(false)}
+        open={Boolean(previewTarget)}
+        title={previewTarget?.name ?? 'Detalhes do treino'}
+        onClose={() => setPreviewTarget(null)}
       >
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Nome do treino
-            </span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ex.: Treino A · Peito & Tríceps"
-              className="min-h-[48px] rounded-2xl border border-white/15 bg-white/[0.05] px-4 text-base text-white outline-none placeholder:text-white/35 focus:border-white/35"
-            />
-          </label>
+        {previewTarget && (
+          <div className="flex flex-col gap-3.5">
+            <p className="m-0 text-xs text-[var(--text-muted)]">
+              Plano gerenciado pela planilha (Ajustes → Puxar plano).
+            </p>
 
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Exercícios no treino ({items.length})
-            </span>
+            <div className="flex flex-col gap-2">
+              {previewTarget.items.map((item, idx) => {
+                const ex = exerciseMap.get(item.exerciseId);
+                const prescription = resolveExercisePrescription(ex, item);
+                const extraEntries = Object.entries(prescription.extraFields);
+                const metaParts = [
+                  `${item.targetSets} ${item.targetSets === 1 ? 'série' : 'séries'}`,
+                  prescription.targetRepRange
+                    ? `${prescription.targetRepRange} reps`
+                    : null,
+                  prescription.restSec > 0
+                    ? formatDurationMmSs(prescription.restSec)
+                    : null,
+                  prescription.targetRir ? `RIR ${prescription.targetRir}` : null,
+                  prescription.technique !== 'normal'
+                    ? prescription.techniqueLabel
+                    : null,
+                ].filter(Boolean);
 
-            {items.length === 0 ? (
-              <div className="rounded-2xl bg-white/[0.04] p-3.5 text-xs text-[var(--text-muted)]">
-                Selecione abaixo os exercícios que fazem parte deste treino.
-              </div>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {items.map((item, index) => {
-                  const ex = exerciseMap.get(item.exerciseId);
-                  const prescription = resolveExercisePrescription(ex, item);
-                  const isExpanded = expandedItemIndex === index;
-                  const summaryParts = [
-                    `${item.targetSets} ${item.targetSets === 1 ? 'série' : 'séries'}`,
-                    prescription.targetRepRange
-                      ? `${prescription.targetRepRange} reps`
-                      : null,
-                    prescription.technique !== 'normal'
-                      ? prescription.techniqueLabel
-                      : null,
-                    item.restSec !== undefined
-                      ? formatDurationMmSs(item.restSec)
-                      : null,
-                  ].filter(Boolean);
-
-                  return (
-                    <div
-                      key={`${item.exerciseId}-${index}`}
-                      className="flex flex-col gap-2.5 rounded-2xl bg-white/[0.05] p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm font-semibold text-white">
-                            {ex?.name ?? 'Exercício removido'}
-                          </div>
-                          <div className="num truncate text-xs text-[var(--text-muted)]">
-                            {summaryParts.join(' · ')}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => updateItemSets(index, -1)}
-                            aria-label="Diminuir séries"
-                            className="h-9 w-9 rounded-full border border-white/15 bg-white/[0.06] text-sm font-semibold text-white"
-                          >
-                            −
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateItemSets(index, 1)}
-                            aria-label="Aumentar séries"
-                            className="h-9 w-9 rounded-full border border-white/15 bg-white/[0.06] text-sm font-semibold text-white"
-                          >
-                            +
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveItem(index, -1)}
-                            disabled={index === 0}
-                            aria-label="Mover para cima"
-                            className="h-9 w-9 rounded-full bg-white/[0.04] text-xs text-white/75 disabled:opacity-30"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => moveItem(index, 1)}
-                            disabled={index === items.length - 1}
-                            aria-label="Mover para baixo"
-                            className="h-9 w-9 rounded-full bg-white/[0.04] text-xs text-white/75 disabled:opacity-30"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => removeItem(index)}
-                            aria-label="Remover exercício"
-                            className="h-9 w-9 rounded-full text-xs font-semibold text-[var(--danger)]"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between border-t border-white/8 pt-2">
-                        <span className="text-[11px] text-[var(--text-subtle)]">
-                          {item.technique ||
-                          item.targetRepRange ||
-                          item.targetRir ||
-                          item.restSec !== undefined ||
-                          item.notes
-                            ? 'Personalizado neste treino'
-                            : 'Usando padrão do exercício'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedItemIndex(isExpanded ? null : index)
-                          }
-                          className="rounded-full border border-white/15 bg-white/[0.05] px-3 py-1 text-[11px] font-semibold text-white/85"
-                        >
-                          {isExpanded ? 'Fechar detalhes' : 'Detalhes'}
-                        </button>
-                      </div>
-
-                      {isExpanded && (
-                        <div className="flex flex-col gap-3 border-t border-white/10 pt-2.5">
-                          <div className="flex flex-col gap-1.5">
-                            <span className="text-[11px] font-medium text-[var(--text-muted)]">
-                              Técnica neste treino
-                            </span>
-                            <div className="flex flex-wrap gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateItemPatch(index, {
-                                    technique: undefined,
-                                  })
-                                }
-                                className={`min-h-[32px] rounded-full border px-2.5 text-[11px] font-semibold ${
-                                  item.technique === undefined
-                                    ? 'border-white/40 bg-white/15 text-white'
-                                    : 'border-white/10 bg-white/[0.03] text-white/65'
-                                }`}
-                              >
-                                Padrão
-                              </button>
-                              {TRAINING_TECHNIQUES.map((tech) => {
-                                const active = item.technique === tech.id;
-                                return (
-                                  <button
-                                    key={tech.id}
-                                    type="button"
-                                    onClick={() =>
-                                      updateItemPatch(index, {
-                                        technique: tech.id as TrainingTechnique,
-                                      })
-                                    }
-                                    className={`min-h-[32px] rounded-full border px-2.5 text-[11px] font-semibold ${
-                                      active
-                                        ? tech.id !== 'normal'
-                                          ? 'border-[#9EE838]/50 bg-[#9EE838]/15 text-[#9EE838]'
-                                          : 'border-white/40 bg-white/15 text-white'
-                                        : 'border-white/10 bg-white/[0.03] text-white/65'
-                                    }`}
-                                  >
-                                    {tech.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-3 gap-2">
-                            <label className="flex flex-col gap-1 text-[11px]">
-                              <span className="text-[var(--text-muted)]">
-                                Reps alvo
-                              </span>
-                              <input
-                                type="text"
-                                value={item.targetRepRange ?? ''}
-                                onChange={(e) =>
-                                  updateItemPatch(index, {
-                                    targetRepRange: e.target.value,
-                                  })
-                                }
-                                placeholder={ex?.defaultRepRange ?? '8-12'}
-                                className="num min-h-[38px] rounded-xl border border-white/15 bg-black/25 px-2.5 text-xs text-white outline-none placeholder:text-white/30"
-                              />
-                            </label>
-                            <label className="flex flex-col gap-1 text-[11px]">
-                              <span className="text-[var(--text-muted)]">
-                                RIR
-                              </span>
-                              <input
-                                type="text"
-                                value={item.targetRir ?? ''}
-                                onChange={(e) =>
-                                  updateItemPatch(index, {
-                                    targetRir: e.target.value,
-                                  })
-                                }
-                                placeholder={ex?.defaultRir ?? '1-2'}
-                                className="num min-h-[38px] rounded-xl border border-white/15 bg-black/25 px-2.5 text-xs text-white outline-none placeholder:text-white/30"
-                              />
-                            </label>
-                            <label className="flex flex-col gap-1 text-[11px]">
-                              <span className="text-[var(--text-muted)]">
-                                Descanso (s)
-                              </span>
-                              <input
-                                type="number"
-                                min={0}
-                                step={15}
-                                value={item.restSec ?? ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value.trim();
-                                  updateItemPatch(index, {
-                                    restSec:
-                                      raw === ''
-                                        ? undefined
-                                        : Math.max(0, Number(raw)),
-                                  });
-                                }}
-                                placeholder={String(ex?.defaultRestSec ?? 90)}
-                                className="num min-h-[38px] rounded-xl border border-white/15 bg-black/25 px-2.5 text-xs text-white outline-none placeholder:text-white/30"
-                              />
-                            </label>
-                          </div>
-
-                          <label className="flex flex-col gap-1 text-[11px]">
-                            <span className="text-[var(--text-muted)]">
-                              Nota específica deste treino
-                            </span>
-                            <textarea
-                              rows={2}
-                              value={item.notes ?? ''}
-                              onChange={(e) =>
-                                updateItemPatch(index, {
-                                  notes: e.target.value,
-                                })
-                              }
-                              placeholder="Ex.: Última série com drop-set até a falha..."
-                              className="rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-xs text-white outline-none placeholder:text-white/30"
-                            />
-                          </label>
-                        </div>
-                      )}
+                return (
+                  <div
+                    key={`${item.exerciseId}-${idx}`}
+                    className="flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-white/[0.04] p-3"
+                  >
+                    <div className="text-sm font-semibold text-white">
+                      {idx + 1}. {ex?.name ?? 'Exercício'}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--text-muted)]">
-                Adicionar exercício
-              </span>
-              {exercises.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSheetOpen(false);
-                    onGoToExercises();
-                  }}
-                  className="text-xs font-semibold text-white underline"
-                >
-                  Cadastrar exercícios
-                </button>
-              )}
+                    <div className="num text-xs text-[var(--text-secondary)]">
+                      {metaParts.join(' · ')}
+                    </div>
+                    {(prescription.workoutNotes || prescription.executionNotes) && (
+                      <p className="m-0 text-[11px] leading-snug text-[var(--text-muted)]">
+                        {prescription.workoutNotes ?? prescription.executionNotes}
+                      </p>
+                    )}
+                    {extraEntries.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {extraEntries.map(([k, v]) => (
+                          <span
+                            key={k}
+                            className="rounded-lg border border-white/10 bg-black/25 px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                          >
+                            <strong className="text-white">{k}:</strong> {v}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            {exercises.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {exercises.map((ex) => (
-                  <button
-                    key={ex.id}
-                    type="button"
-                    onClick={() => ex.id && addExerciseToWorkout(ex.id)}
-                    className="min-h-[40px] rounded-full border border-white/15 bg-white/[0.05] px-3.5 text-xs font-semibold text-white/85 hover:text-white"
-                  >
-                    + {ex.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {errorMsg && (
-            <p className="m-0 text-sm font-medium text-[var(--danger)]">
-              {errorMsg}
-            </p>
-          )}
-
-          <div className="flex flex-col gap-2 pt-1">
-            <button
-              type="submit"
-              className="min-h-[50px] w-full rounded-full border border-white/30 bg-white/15 text-sm font-semibold text-white"
-            >
-              Salvar treino
-            </button>
-
-            {editingId !== null && (
+            {!activeSession && (
               <button
                 type="button"
+                data-gl-glass="pill"
                 onClick={() => {
-                  const target = templates.find((t) => t.id === editingId);
-                  if (target) {
-                    setSheetOpen(false);
-                    setDeleteTarget(target);
-                  }
+                  const target = previewTarget;
+                  setPreviewTarget(null);
+                  onStartWorkout(target);
                 }}
-                className="min-h-[44px] w-full rounded-full text-sm font-semibold text-[var(--danger)]"
+                className="liquid-pill min-h-[50px] w-full text-sm font-semibold text-white"
               >
-                Excluir treino
+                Iniciar Treino
               </button>
             )}
           </div>
-        </form>
-      </BottomSheet>
-
-      <BottomSheet
-        open={Boolean(deleteTarget)}
-        title="Excluir treino"
-        onClose={() => setDeleteTarget(null)}
-      >
-        <div className="flex flex-col gap-4">
-          <p className="m-0 text-sm text-[var(--text-secondary)]">
-            Deseja excluir <strong>{deleteTarget?.name}</strong>? O histórico de
-            sessões já registradas não será apagado.
-          </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setDeleteTarget(null)}
-              className="min-h-[48px] rounded-full border border-white/20 bg-white/[0.06] text-sm font-semibold text-white"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                if (deleteTarget?.id !== undefined) {
-                  await deleteWorkoutTemplate(deleteTarget.id);
-                }
-                setDeleteTarget(null);
-              }}
-              className="min-h-[48px] rounded-full border border-[var(--danger)]/60 bg-[var(--danger)]/15 text-sm font-semibold text-[var(--danger)]"
-            >
-              Excluir
-            </button>
-          </div>
-        </div>
+        )}
       </BottomSheet>
     </div>
   );

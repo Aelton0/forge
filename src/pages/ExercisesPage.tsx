@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BottomSheet } from '../components/BottomSheet';
 import { ExerciseDetailSheet } from '../components/ExerciseDetailSheet';
-import { ExerciseFormSheet } from '../components/ExerciseFormSheet';
-import { archiveExercise, db } from '../db/database';
+import { db } from '../db/database';
 import {
   getEquipmentLabel,
   getMuscleGroupLabel,
@@ -30,10 +28,7 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'all'>(
     'all',
   );
-  const [formOpen, setFormOpen] = useState(false);
-  const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
   const [detailTarget, setDetailTarget] = useState<Exercise | null>(null);
-  const [archiveTarget, setArchiveTarget] = useState<Exercise | null>(null);
 
   const prByExercise = useMemo(() => {
     const map = new Map<number, number>();
@@ -70,41 +65,15 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
     });
   }, [exercises, search, selectedMuscle]);
 
-  function openNew() {
-    setEditingExercise(null);
-    setFormOpen(true);
-  }
-
-  function openEdit(ex: Exercise) {
-    setEditingExercise(ex);
-    setFormOpen(true);
-  }
-
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex items-center justify-between">
         <h1 className="text-[19px] font-bold tracking-[-0.02em] text-white">
           Exercícios
         </h1>
-        <button
-          type="button"
-          data-gl-glass="circle"
-          onClick={openNew}
-          aria-label="Novo exercício"
-          title="Novo exercício"
-          className="liquid-circle flex h-[46px] w-[46px] items-center justify-center text-white"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            className="h-[18px] w-[18px]"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </button>
+        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+          Via planilha
+        </span>
       </div>
 
       <div
@@ -171,7 +140,7 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
           className="frosted-card p-4 text-sm text-[var(--text-muted)]"
         >
           {exercises.length === 0
-            ? 'Nenhum exercício cadastrado ainda. Toque no + acima para começar.'
+            ? 'Nenhum exercício sincronizado ainda. Puxe o plano da planilha em Ajustes.'
             : 'Nenhum exercício encontrado para este filtro.'}
         </div>
       ) : (
@@ -271,53 +240,8 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
             : undefined
         }
         onClose={() => setDetailTarget(null)}
-        onEdit={(ex) => openEdit(ex)}
         onOpenHistory={onOpenHistory}
       />
-
-      <ExerciseFormSheet
-        open={formOpen}
-        exercise={editingExercise}
-        onClose={() => {
-          setFormOpen(false);
-          setEditingExercise(null);
-        }}
-        onRequestArchive={(ex) => setArchiveTarget(ex)}
-      />
-
-      <BottomSheet
-        open={Boolean(archiveTarget)}
-        title="Arquivar exercício"
-        onClose={() => setArchiveTarget(null)}
-      >
-        <div className="flex flex-col gap-4">
-          <p className="m-0 text-sm text-[var(--text-secondary)]">
-            Deseja arquivar <strong>{archiveTarget?.name}</strong>? O histórico
-            já registrado será mantido.
-          </p>
-          <div className="grid grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => setArchiveTarget(null)}
-              className="min-h-[48px] rounded-full border border-white/20 bg-white/[0.06] text-sm font-semibold text-white"
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                if (archiveTarget?.id !== undefined) {
-                  await archiveExercise(archiveTarget.id);
-                }
-                setArchiveTarget(null);
-              }}
-              className="min-h-[48px] rounded-full border border-[var(--danger)]/60 bg-[var(--danger)]/15 text-sm font-semibold text-[var(--danger)]"
-            >
-              Arquivar
-            </button>
-          </div>
-        </div>
-      </BottomSheet>
     </div>
   );
 }
