@@ -66,8 +66,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === 'string';
+}
+
 function isValidExercise(item: unknown): item is Exercise {
   if (!isRecord(item)) return false;
+  if (
+    item.secondaryMuscles !== undefined &&
+    (!Array.isArray(item.secondaryMuscles) ||
+      !item.secondaryMuscles.every((m) => typeof m === 'string'))
+  ) {
+    return false;
+  }
   return (
     typeof item.name === 'string' &&
     item.name.trim().length > 0 &&
@@ -78,7 +89,14 @@ function isValidExercise(item: unknown): item is Exercise {
     typeof item.defaultRestSec === 'number' &&
     Number.isFinite(item.defaultRestSec) &&
     item.defaultRestSec >= 0 &&
-    typeof item.archived === 'boolean'
+    typeof item.archived === 'boolean' &&
+    isOptionalString(item.muscleGroup) &&
+    isOptionalString(item.equipment) &&
+    isOptionalString(item.defaultTechnique) &&
+    isOptionalString(item.defaultRepRange) &&
+    isOptionalString(item.defaultRir) &&
+    isOptionalString(item.tempo) &&
+    isOptionalString(item.executionNotes)
   );
 }
 
@@ -97,7 +115,15 @@ function isValidWorkoutTemplate(item: unknown): item is WorkoutTemplate {
       isRecord(entry) &&
       typeof entry.exerciseId === 'number' &&
       typeof entry.targetSets === 'number' &&
-      entry.targetSets >= 1,
+      entry.targetSets >= 1 &&
+      (entry.restSec === undefined ||
+        (typeof entry.restSec === 'number' &&
+          Number.isFinite(entry.restSec) &&
+          entry.restSec >= 0)) &&
+      isOptionalString(entry.technique) &&
+      isOptionalString(entry.targetRepRange) &&
+      isOptionalString(entry.targetRir) &&
+      isOptionalString(entry.notes),
   );
 }
 

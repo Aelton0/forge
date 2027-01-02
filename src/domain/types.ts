@@ -1,3 +1,11 @@
+import type {
+  EquipmentType,
+  MuscleGroup,
+  TrainingTechnique,
+} from './exerciseMeta';
+
+export type { EquipmentType, MuscleGroup, TrainingTechnique };
+
 export type ThemeMode = 'system' | 'dark' | 'light';
 
 export type Modality = 'strength' | 'calisthenics' | 'running';
@@ -8,6 +16,14 @@ export interface Exercise {
   modality: Modality;
   defaultLoadStepKg: number;
   defaultRestSec: number;
+  muscleGroup?: MuscleGroup;
+  secondaryMuscles?: MuscleGroup[];
+  equipment?: EquipmentType;
+  defaultTechnique?: TrainingTechnique;
+  defaultRepRange?: string;
+  defaultRir?: string;
+  tempo?: string;
+  executionNotes?: string;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -18,6 +34,10 @@ export interface WorkoutItem {
   targetSets: number;
   targetReps?: number;
   restSec?: number;
+  technique?: TrainingTechnique;
+  targetRepRange?: string;
+  targetRir?: string;
+  notes?: string;
 }
 
 export interface WorkoutTemplate {

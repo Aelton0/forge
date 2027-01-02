@@ -1,13 +1,17 @@
 import Dexie, { type Table } from 'dexie';
 import type { ForgeBackupData } from '../domain/backup';
+import { parseInitialRepsFromRange } from '../domain/exerciseMeta';
 import type {
   AppMeta,
   DietGoals,
+  EquipmentType,
   Exercise,
   MealLog,
   MealTemplate,
+  MuscleGroup,
   Session,
   SetLog,
+  TrainingTechnique,
   WaterLog,
   WorkoutItem,
   WorkoutTemplate,
@@ -78,17 +82,55 @@ export async function requestPersistentStorage(): Promise<boolean> {
   }
 }
 
-export async function createExercise(input: {
+export interface ExerciseWriteInput {
   name: string;
   defaultLoadStepKg: number;
   defaultRestSec: number;
-}): Promise<number> {
+  muscleGroup?: MuscleGroup;
+  secondaryMuscles?: MuscleGroup[];
+  equipment?: EquipmentType;
+  defaultTechnique?: TrainingTechnique;
+  defaultRepRange?: string;
+  defaultRir?: string;
+  tempo?: string;
+  executionNotes?: string;
+}
+
+function cleanOptionalText(value?: string): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function normalizeSecondaryMuscles(
+  primary?: MuscleGroup,
+  secondary?: MuscleGroup[],
+): MuscleGroup[] | undefined {
+  if (!secondary || secondary.length === 0) return undefined;
+  const filtered = secondary.filter(
+    (m, idx, arr) => m !== primary && arr.indexOf(m) === idx,
+  );
+  return filtered.length > 0 ? filtered : undefined;
+}
+
+export async function createExercise(input: ExerciseWriteInput): Promise<number> {
   const now = new Date().toISOString();
   const id = await db.exercises.add({
     name: input.name.trim(),
     modality: 'strength',
     defaultLoadStepKg: input.defaultLoadStepKg,
     defaultRestSec: input.defaultRestSec,
+    muscleGroup: input.muscleGroup,
+    secondaryMuscles: normalizeSecondaryMuscles(
+      input.muscleGroup,
+      input.secondaryMuscles,
+    ),
+    equipment: input.equipment,
+    defaultTechnique: input.defaultTechnique ?? 'normal',
+    defaultRepRange: cleanOptionalText(input.defaultRepRange),
+    defaultRir: cleanOptionalText(input.defaultRir),
+    tempo: cleanOptionalText(input.tempo),
+    executionNotes: cleanOptionalText(input.executionNotes),
     archived: false,
     createdAt: now,
     updatedAt: now,
@@ -99,16 +141,23 @@ export async function createExercise(input: {
 
 export async function updateExercise(
   id: number,
-  input: {
-    name: string;
-    defaultLoadStepKg: number;
-    defaultRestSec: number;
-  }
+  input: ExerciseWriteInput,
 ): Promise<void> {
   await db.exercises.update(id, {
     name: input.name.trim(),
     defaultLoadStepKg: input.defaultLoadStepKg,
     defaultRestSec: input.defaultRestSec,
+    muscleGroup: input.muscleGroup,
+    secondaryMuscles: normalizeSecondaryMuscles(
+      input.muscleGroup,
+      input.secondaryMuscles,
+    ),
+    equipment: input.equipment,
+    defaultTechnique: input.defaultTechnique ?? 'normal',
+    defaultRepRange: cleanOptionalText(input.defaultRepRange),
+    defaultRir: cleanOptionalText(input.defaultRir),
+    tempo: cleanOptionalText(input.tempo),
+    executionNotes: cleanOptionalText(input.executionNotes),
     updatedAt: new Date().toISOString(),
   });
   void requestPersistentStorage();
@@ -197,6 +246,11 @@ export async function startSessionFromTemplate(
   let draftReps = firstItem?.targetReps ?? 8;
 
   if (firstItem) {
+    const firstExercise = await db.exercises.get(firstItem.exerciseId);
+    draftReps = parseInitialRepsFromRange(
+      firstItem.targetRepRange ?? firstExercise?.defaultRepRange,
+      firstItem.targetReps,
+    );
     const prev = await getPreviousExerciseSet(firstItem.exerciseId, -1, 1);
     if (prev) {
       draftLoadKg = prev.loadKg ?? 0;

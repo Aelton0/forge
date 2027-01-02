@@ -1,21 +1,18 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BottomSheet } from '../components/BottomSheet';
+import { ExerciseDetailSheet } from '../components/ExerciseDetailSheet';
+import { ExerciseFormSheet } from '../components/ExerciseFormSheet';
+import { archiveExercise, db } from '../db/database';
 import {
-  archiveExercise,
-  createExercise,
-  db,
-  updateExercise,
-} from '../db/database';
-import {
-  formatDecimalPtBr,
-  formatDurationMmSs,
-  parseDecimalPtBr,
-} from '../domain/format';
+  getEquipmentLabel,
+  getMuscleGroupLabel,
+  getTechniqueInfo,
+  MUSCLE_GROUPS,
+  type MuscleGroup,
+} from '../domain/exerciseMeta';
+import { formatDecimalPtBr, formatDurationMmSs } from '../domain/format';
 import type { Exercise, SetLog } from '../domain/types';
-
-const LOAD_STEP_PRESETS = [1, 1.25, 2, 2.5, 5];
-const REST_PRESETS = [60, 90, 120, 180];
 
 interface ExercisesPageProps {
   onOpenHistory: (exerciseId: number) => void;
@@ -25,17 +22,17 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
   const exercises = useLiveQuery(
     () => db.exercises.filter((e) => !e.archived).toArray(),
     [],
-    [] as Exercise[]
+    [] as Exercise[],
   );
   const allLogs = useLiveQuery(() => db.setLogs.toArray(), [], [] as SetLog[]);
 
   const [search, setSearch] = useState('');
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [name, setName] = useState('');
-  const [stepInput, setStepInput] = useState('2,5');
-  const [restSec, setRestSec] = useState(90);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'all'>(
+    'all',
+  );
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
+  const [detailTarget, setDetailTarget] = useState<Exercise | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<Exercise | null>(null);
 
   const prByExercise = useMemo(() => {
@@ -50,58 +47,37 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
     return map;
   }, [allLogs]);
 
+  const availableMuscleGroups = useMemo(() => {
+    const present = new Set<MuscleGroup>();
+    for (const ex of exercises) {
+      if (ex.muscleGroup) present.add(ex.muscleGroup);
+    }
+    return MUSCLE_GROUPS.filter((group) => present.has(group.id));
+  }, [exercises]);
+
   const filteredExercises = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return exercises;
-    return exercises.filter((e) => e.name.toLowerCase().includes(q));
-  }, [exercises, search]);
+    return exercises.filter((e) => {
+      if (selectedMuscle !== 'all' && e.muscleGroup !== selectedMuscle) {
+        return false;
+      }
+      if (!q) return true;
+      const muscleLabel =
+        getMuscleGroupLabel(e.muscleGroup)?.toLowerCase() ?? '';
+      return (
+        e.name.toLowerCase().includes(q) || muscleLabel.includes(q)
+      );
+    });
+  }, [exercises, search, selectedMuscle]);
 
   function openNew() {
-    setEditingId(null);
-    setName('');
-    setStepInput('2,5');
-    setRestSec(90);
-    setErrorMsg(null);
-    setSheetOpen(true);
+    setEditingExercise(null);
+    setFormOpen(true);
   }
 
   function openEdit(ex: Exercise) {
-    setEditingId(ex.id ?? null);
-    setName(ex.name);
-    setStepInput(formatDecimalPtBr(ex.defaultLoadStepKg));
-    setRestSec(ex.defaultRestSec);
-    setErrorMsg(null);
-    setSheetOpen(true);
-  }
-
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setErrorMsg('Informe o nome do exercício.');
-      return;
-    }
-    const parsedStep = parseDecimalPtBr(stepInput);
-    if (parsedStep === null || parsedStep <= 0) {
-      setErrorMsg('Informe um incremento válido maior que zero.');
-      return;
-    }
-
-    if (editingId !== null) {
-      await updateExercise(editingId, {
-        name: trimmed,
-        defaultLoadStepKg: parsedStep,
-        defaultRestSec: restSec,
-      });
-    } else {
-      await createExercise({
-        name: trimmed,
-        defaultLoadStepKg: parsedStep,
-        defaultRestSec: restSec,
-      });
-    }
-    setSheetOpen(false);
-    setEditingId(null);
+    setEditingExercise(ex);
+    setFormOpen(true);
   }
 
   return (
@@ -151,10 +127,43 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar exercício..."
+          placeholder="Buscar exercício ou agrupamento..."
           className="w-full bg-transparent text-sm text-white outline-none placeholder:text-[var(--text-subtle)]"
         />
       </div>
+
+      {availableMuscleGroups.length > 0 && (
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setSelectedMuscle('all')}
+            className={`min-h-[36px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+              selectedMuscle === 'all'
+                ? 'border-white/30 bg-white/15 text-white'
+                : 'border-white/10 bg-white/[0.04] text-[var(--text-muted)]'
+            }`}
+          >
+            Todos
+          </button>
+          {availableMuscleGroups.map((group) => {
+            const active = selectedMuscle === group.id;
+            return (
+              <button
+                key={group.id}
+                type="button"
+                onClick={() => setSelectedMuscle(group.id)}
+                className={`min-h-[36px] shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-white/30 bg-white/15 text-white'
+                    : 'border-white/10 bg-white/[0.04] text-[var(--text-muted)]'
+                }`}
+              >
+                {group.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {filteredExercises.length === 0 ? (
         <div
@@ -163,12 +172,18 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
         >
           {exercises.length === 0
             ? 'Nenhum exercício cadastrado ainda. Toque no + acima para começar.'
-            : 'Nenhum exercício encontrado para esta busca.'}
+            : 'Nenhum exercício encontrado para este filtro.'}
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">
           {filteredExercises.map((ex) => {
-            const prKg = ex.id !== undefined ? prByExercise.get(ex.id) : undefined;
+            const prKg =
+              ex.id !== undefined ? prByExercise.get(ex.id) : undefined;
+            const muscleLabel = getMuscleGroupLabel(ex.muscleGroup);
+            const equipmentLabel = getEquipmentLabel(ex.equipment);
+            const technique = ex.defaultTechnique ?? 'normal';
+            const techniqueInfo = getTechniqueInfo(technique);
+
             return (
               <div
                 key={ex.id}
@@ -176,21 +191,49 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
                 className="frosted-card flex items-center gap-3 px-4 py-3.5"
               >
                 <div
-                  onClick={() => openEdit(ex)}
+                  onClick={() => setDetailTarget(ex)}
                   className="min-w-0 flex-1 cursor-pointer"
                 >
-                  <div className="num text-[11px] text-[var(--text-muted)]">
-                    Incremento {formatDecimalPtBr(ex.defaultLoadStepKg)} kg ·
-                    Descanso {formatDurationMmSs(ex.defaultRestSec)}
-                  </div>
-                  <div className="mt-0.5 truncate text-[15px] font-semibold text-white">
-                    {ex.name}
-                  </div>
-                  {prKg !== undefined && (
-                    <div className="num mt-1 text-[12px] font-semibold text-[var(--text-secondary)]">
-                      PR {formatDecimalPtBr(prKg)} kg
+                  {(muscleLabel ||
+                    equipmentLabel ||
+                    technique !== 'normal') && (
+                    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                      {muscleLabel && (
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white">
+                          {muscleLabel}
+                        </span>
+                      )}
+                      {equipmentLabel && (
+                        <span className="rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                          {equipmentLabel}
+                        </span>
+                      )}
+                      {technique !== 'normal' && (
+                        <span className="rounded-full border border-[#9EE838]/30 bg-[#9EE838]/12 px-2 py-0.5 text-[10px] font-semibold text-[#9EE838]">
+                          {techniqueInfo.label}
+                        </span>
+                      )}
                     </div>
                   )}
+
+                  <div className="truncate text-[15px] font-semibold text-white">
+                    {ex.name}
+                  </div>
+
+                  <div className="num mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[var(--text-muted)]">
+                    <span>
+                      +{formatDecimalPtBr(ex.defaultLoadStepKg)} kg ·{' '}
+                      {formatDurationMmSs(ex.defaultRestSec)}
+                    </span>
+                    {ex.defaultRepRange && (
+                      <span>· {ex.defaultRepRange} reps</span>
+                    )}
+                    {prKg !== undefined && (
+                      <span className="font-semibold text-[var(--text-secondary)]">
+                        · PR {formatDecimalPtBr(prKg)} kg
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <button
@@ -219,116 +262,28 @@ export function ExercisesPage({ onOpenHistory }: ExercisesPageProps) {
         </div>
       )}
 
-      <BottomSheet
-        open={sheetOpen}
-        title={editingId !== null ? 'Editar exercício' : 'Novo exercício'}
-        onClose={() => setSheetOpen(false)}
-      >
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Nome do exercício
-            </span>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ex.: Agachamento Livre"
-              className="min-h-[48px] rounded-2xl border border-white/15 bg-white/[0.05] px-4 text-base text-white outline-none placeholder:text-white/35 focus:border-white/35"
-            />
-          </label>
+      <ExerciseDetailSheet
+        open={Boolean(detailTarget)}
+        exercise={detailTarget}
+        prKg={
+          detailTarget?.id !== undefined
+            ? prByExercise.get(detailTarget.id)
+            : undefined
+        }
+        onClose={() => setDetailTarget(null)}
+        onEdit={(ex) => openEdit(ex)}
+        onOpenHistory={onOpenHistory}
+      />
 
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Incremento padrão (kg)
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {LOAD_STEP_PRESETS.map((preset) => {
-                const label = formatDecimalPtBr(preset);
-                const active = stepInput === label;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setStepInput(label)}
-                    className={`num min-h-[42px] rounded-full border px-3.5 text-xs font-semibold ${
-                      active
-                        ? 'border-white/40 bg-white/15 text-white'
-                        : 'border-white/15 bg-white/[0.05] text-white/75'
-                    }`}
-                  >
-                    {label} kg
-                  </button>
-                );
-              })}
-            </div>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={stepInput}
-              onChange={(e) => setStepInput(e.target.value)}
-              placeholder="2,5"
-              className="num min-h-[48px] rounded-2xl border border-white/15 bg-white/[0.05] px-4 text-base text-white outline-none focus:border-white/35"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              Descanso padrão
-            </span>
-            <div className="grid grid-cols-4 gap-2">
-              {REST_PRESETS.map((sec) => {
-                const active = restSec === sec;
-                return (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => setRestSec(sec)}
-                    className={`num min-h-[44px] rounded-full border text-xs font-semibold ${
-                      active
-                        ? 'border-white/40 bg-white/15 text-white'
-                        : 'border-white/15 bg-white/[0.05] text-white/75'
-                    }`}
-                  >
-                    {formatDurationMmSs(sec)}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {errorMsg && (
-            <p className="m-0 text-sm font-medium text-[var(--danger)]">
-              {errorMsg}
-            </p>
-          )}
-
-          <div className="flex flex-col gap-2 pt-1">
-            <button
-              type="submit"
-              className="min-h-[50px] w-full rounded-full border border-white/30 bg-white/15 text-sm font-semibold text-white"
-            >
-              Salvar exercício
-            </button>
-
-            {editingId !== null && (
-              <button
-                type="button"
-                onClick={() => {
-                  const target = exercises.find((e) => e.id === editingId);
-                  if (target) {
-                    setSheetOpen(false);
-                    setArchiveTarget(target);
-                  }
-                }}
-                className="min-h-[44px] w-full rounded-full text-sm font-semibold text-[var(--danger)]"
-              >
-                Arquivar exercício
-              </button>
-            )}
-          </div>
-        </form>
-      </BottomSheet>
+      <ExerciseFormSheet
+        open={formOpen}
+        exercise={editingExercise}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingExercise(null);
+        }}
+        onRequestArchive={(ex) => setArchiveTarget(ex)}
+      />
 
       <BottomSheet
         open={Boolean(archiveTarget)}

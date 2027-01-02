@@ -208,4 +208,56 @@ describe('backup', () => {
       expect(v2Parsed.backup.data.waterLogs?.[0].amountMl).toBe(1500);
     }
   });
+
+  it('preserva e valida metadados ricos de exercícios e itens de treino no backup', () => {
+    const richBackup = buildBackupFile(
+      {
+        exercises: [
+          {
+            ...SAMPLE_DATA.exercises[0],
+            muscleGroup: 'chest',
+            secondaryMuscles: ['triceps', 'shoulders'],
+            equipment: 'barbell',
+            defaultTechnique: 'pyramid',
+            defaultRepRange: '6-10',
+            defaultRir: '1-2',
+            tempo: '3-1-1-0',
+            executionNotes: 'Controlar descida.',
+          },
+        ],
+        workoutTemplates: [
+          {
+            ...SAMPLE_DATA.workoutTemplates[0],
+            items: [
+              {
+                exerciseId: 1,
+                targetSets: 4,
+                restSec: 120,
+                technique: 'drop_set',
+                targetRepRange: '8-12',
+                targetRir: '0',
+                notes: 'Drop na última série.',
+              },
+            ],
+          },
+        ],
+        sessions: SAMPLE_DATA.sessions,
+        setLogs: SAMPLE_DATA.setLogs,
+      },
+      '2027-01-01T12:00:00.000Z',
+    );
+
+    const parsed = parseAndValidateBackup(JSON.stringify(richBackup));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.backup.data.exercises[0].muscleGroup).toBe('chest');
+      expect(parsed.backup.data.exercises[0].defaultTechnique).toBe('pyramid');
+      expect(parsed.backup.data.workoutTemplates[0].items[0].technique).toBe(
+        'drop_set',
+      );
+      expect(parsed.backup.data.workoutTemplates[0].items[0].notes).toBe(
+        'Drop na última série.',
+      );
+    }
+  });
 });

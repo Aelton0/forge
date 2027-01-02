@@ -363,6 +363,8 @@ export function LiquidGlassBackdrop({
     resizeObserver?.observe(container);
     resizeObserver?.observe(canvas);
 
+    container.addEventListener('animationend', scheduleDraw, true);
+    container.addEventListener('transitionend', scheduleDraw, true);
     window.addEventListener('scroll', scheduleDraw, { passive: true, capture: true });
     window.addEventListener('resize', scheduleDraw, { passive: true });
     window.visualViewport?.addEventListener('resize', scheduleDraw, { passive: true });
@@ -377,6 +379,8 @@ export function LiquidGlassBackdrop({
       if (rafId) window.cancelAnimationFrame(rafId);
       observer.disconnect();
       resizeObserver?.disconnect();
+      container.removeEventListener('animationend', scheduleDraw, true);
+      container.removeEventListener('transitionend', scheduleDraw, true);
       window.removeEventListener('scroll', scheduleDraw, true);
       window.removeEventListener('resize', scheduleDraw);
       window.visualViewport?.removeEventListener('resize', scheduleDraw);
