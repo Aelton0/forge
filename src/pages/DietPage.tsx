@@ -13,16 +13,12 @@ import { HeroProgressRing } from '../components/HeroProgressRing';
 import { WaterLiquidCard } from '../components/WaterLiquidCard';
 import {
   adjustWaterForDate,
-  archiveMealTemplate,
-  createMealTemplate,
   db,
   DEFAULT_DIET_GOALS,
   deleteMealLog,
   getOrCreateDietGoals,
   logQuickMeal,
-  saveDietGoals,
   togglePlannedMealForDate,
-  updateMealTemplate,
 } from '../db/database';
 import {
   buildDietWeekDays,
@@ -39,12 +35,11 @@ export type DietSubTab = 'today' | 'plan' | 'goals';
 
 interface DietPageProps {
   subTab: DietSubTab;
-  onSelectSubTab: (tab: DietSubTab) => void;
+  onGoToSettings: () => void;
 }
 
 interface MealFormState {
   name: string;
-  scheduledTime: string;
   kcal: string;
   carbsG: string;
   fatG: string;
@@ -53,7 +48,6 @@ interface MealFormState {
 
 const EMPTY_MEAL_FORM: MealFormState = {
   name: '',
-  scheduledTime: '',
   kcal: '',
   carbsG: '',
   fatG: '',
@@ -66,7 +60,7 @@ function parseNonNegInt(raw: string): number {
   return Math.round(n);
 }
 
-export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
+export function DietPage({ subTab, onGoToSettings }: DietPageProps) {
   const todayKey = toLocalDateKey();
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
 
@@ -149,35 +143,6 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
   const [quickForm, setQuickForm] = useState<MealFormState>(EMPTY_MEAL_FORM);
   const [quickError, setQuickError] = useState<string | null>(null);
 
-  const [planSheetOpen, setPlanSheetOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<MealTemplate | null>(
-    null
-  );
-  const [planForm, setPlanForm] = useState<MealFormState>(EMPTY_MEAL_FORM);
-  const [planError, setPlanError] = useState<string | null>(null);
-
-  const [kcalInput, setKcalInput] = useState(String(DEFAULT_DIET_GOALS.kcalTarget));
-  const [carbsInput, setCarbsInput] = useState(
-    String(DEFAULT_DIET_GOALS.carbsTargetG)
-  );
-  const [fatInput, setFatInput] = useState(String(DEFAULT_DIET_GOALS.fatTargetG));
-  const [proteinInput, setProteinInput] = useState(
-    String(DEFAULT_DIET_GOALS.proteinTargetG)
-  );
-  const [waterInput, setWaterInput] = useState(
-    String(DEFAULT_DIET_GOALS.waterTargetMl ?? 2500)
-  );
-  const [goalsSavedMsg, setGoalsSavedMsg] = useState(false);
-
-  useEffect(() => {
-    if (!dietGoals) return;
-    setKcalInput(String(dietGoals.kcalTarget));
-    setCarbsInput(String(dietGoals.carbsTargetG));
-    setFatInput(String(dietGoals.fatTargetG));
-    setProteinInput(String(dietGoals.proteinTargetG));
-    setWaterInput(String(dietGoals.waterTargetMl ?? 2500));
-  }, [dietGoals]);
-
   function openQuickModal() {
     setQuickForm(EMPTY_MEAL_FORM);
     setQuickError(null);
@@ -208,88 +173,6 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
     });
     setQuickOpen(false);
   }
-
-  function openCreatePlanModal() {
-    setEditingTemplate(null);
-    setPlanForm(EMPTY_MEAL_FORM);
-    setPlanError(null);
-    setPlanSheetOpen(true);
-  }
-
-  function openEditPlanModal(tpl: MealTemplate) {
-    setEditingTemplate(tpl);
-    setPlanForm({
-      name: tpl.name,
-      scheduledTime: tpl.scheduledTime ?? '',
-      kcal: String(tpl.kcal),
-      carbsG: String(tpl.carbsG),
-      fatG: String(tpl.fatG),
-      proteinG: String(tpl.proteinG),
-    });
-    setPlanError(null);
-    setPlanSheetOpen(true);
-  }
-
-  async function handleSavePlanMeal(e: React.FormEvent) {
-    e.preventDefault();
-    if (!planForm.name.trim()) {
-      setPlanError('Informe o nome da refeição.');
-      return;
-    }
-    const carbsG = parseNonNegInt(planForm.carbsG);
-    const fatG = parseNonNegInt(planForm.fatG);
-    const proteinG = parseNonNegInt(planForm.proteinG);
-    const kcalRaw = planForm.kcal.trim();
-    const kcal = kcalRaw
-      ? parseNonNegInt(kcalRaw)
-      : estimateKcalFromMacros(carbsG, fatG, proteinG);
-
-    if (editingTemplate?.id !== undefined) {
-      await updateMealTemplate(editingTemplate.id, {
-        name: planForm.name,
-        scheduledTime: planForm.scheduledTime,
-        kcal,
-        carbsG,
-        fatG,
-        proteinG,
-      });
-    } else {
-      await createMealTemplate({
-        name: planForm.name,
-        scheduledTime: planForm.scheduledTime,
-        kcal,
-        carbsG,
-        fatG,
-        proteinG,
-      });
-    }
-    setPlanSheetOpen(false);
-  }
-
-  async function handleSaveGoals(e: React.FormEvent) {
-    e.preventDefault();
-    const kcalTarget = Math.max(1, parseNonNegInt(kcalInput));
-    const carbsTargetG = parseNonNegInt(carbsInput);
-    const fatTargetG = parseNonNegInt(fatInput);
-    const proteinTargetG = parseNonNegInt(proteinInput);
-    const waterTargetMl = Math.max(250, parseNonNegInt(waterInput));
-
-    await saveDietGoals({
-      kcalTarget,
-      carbsTargetG,
-      fatTargetG,
-      proteinTargetG,
-      waterTargetMl,
-    });
-    setGoalsSavedMsg(true);
-    window.setTimeout(() => setGoalsSavedMsg(false), 2000);
-  }
-
-  const macroEstimatedKcal = estimateKcalFromMacros(
-    parseNonNegInt(carbsInput),
-    parseNonNegInt(fatInput),
-    parseNonNegInt(proteinInput)
-  );
 
   const ringAccentColor =
     summary.overKcal > 0
@@ -503,15 +386,16 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                 className="frosted-card flex flex-col items-start gap-3 p-4"
               >
                 <p className="m-0 text-sm text-[var(--text-secondary)]">
-                  Monte seu plano diário de refeições para marcar com 1 toque.
+                  Nenhuma refeição sincronizada ainda. Puxe o plano da planilha
+                  em Ajustes.
                 </p>
                 <button
                   type="button"
                   data-gl-glass="pill"
-                  onClick={() => onSelectSubTab('plan')}
+                  onClick={onGoToSettings}
                   className="liquid-pill min-h-[42px] px-4 text-xs font-semibold text-white"
                 >
-                  Configurar Plano
+                  Ir para Ajustes
                 </button>
               </div>
             ) : upcoming.length === 0 ? (
@@ -711,6 +595,15 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
 
       {subTab === 'plan' && (
         <section className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[19px] font-bold tracking-[-0.02em] text-white">
+              Plano Diário
+            </h2>
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              Via planilha
+            </span>
+          </div>
+
           <div
             data-gl-glass="card"
             className="frosted-card flex flex-col gap-2 p-4"
@@ -736,31 +629,23 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
             </div>
           </div>
 
-          <button
-            type="button"
-            data-gl-glass="pill"
-            onClick={openCreatePlanModal}
-            className="liquid-pill flex min-h-[50px] w-full items-center justify-center gap-2 px-5 text-[14px] font-semibold text-white"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              className="h-4 w-4"
-            >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            <span>Nova Refeição no Plano</span>
-          </button>
-
           {activeTemplates.length === 0 ? (
             <div
               data-gl-glass="card"
-              className="frosted-card p-4 text-sm text-[var(--text-muted)]"
+              className="frosted-card flex flex-col items-start gap-3 p-4"
             >
-              Nenhuma refeição cadastrada no plano ainda.
+              <p className="m-0 text-sm text-[var(--text-muted)]">
+                Nenhuma refeição sincronizada ainda. Puxe o plano da planilha em
+                Ajustes.
+              </p>
+              <button
+                type="button"
+                data-gl-glass="pill"
+                onClick={onGoToSettings}
+                className="liquid-pill min-h-[42px] px-4 text-xs font-semibold text-white"
+              >
+                Ir para Ajustes
+              </button>
             </div>
           ) : (
             activeTemplates.map((tpl) => {
@@ -769,11 +654,9 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                 : tpl.name.trim().charAt(0).toUpperCase();
               const parts = splitTitleSubtitle(tpl.name);
               return (
-                <button
+                <article
                   key={tpl.id}
-                  type="button"
                   data-gl-glass="card"
-                  onClick={() => openEditPlanModal(tpl)}
                   className="frosted-card flex w-full items-center gap-3.5 px-4 py-3.5 text-left"
                 >
                   <div className="num flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-white/[0.07] text-[12px] font-bold text-white/90">
@@ -816,20 +699,7 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                       </div>
                     )}
                   </div>
-
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 text-white/40"
-                  >
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
-                </button>
+                </article>
               );
             })
           )}
@@ -837,129 +707,92 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
       )}
 
       {subTab === 'goals' && (
-        <form
-          onSubmit={(e) => void handleSaveGoals(e)}
-          className="flex flex-col gap-3.5"
-        >
-          <div
-            data-gl-glass="card"
-            className="frosted-card flex flex-col gap-3.5 p-4"
-          >
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="diet-goal-kcal"
-                className="text-xs font-semibold text-[var(--text-muted)]"
-              >
-                Meta diária de calorias (kcal)
-              </label>
-              <input
-                id="diet-goal-kcal"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={kcalInput}
-                onChange={(e) => setKcalInput(e.target.value)}
-                className="num min-h-[46px] rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-sm font-semibold text-white outline-none focus:border-white/40"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="diet-goal-carbs"
-                  className="text-xs font-semibold text-[var(--text-muted)]"
-                >
-                  Carbos (g)
-                </label>
-                <input
-                  id="diet-goal-carbs"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={carbsInput}
-                  onChange={(e) => setCarbsInput(e.target.value)}
-                  className="num min-h-[46px] rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm font-semibold text-white outline-none focus:border-white/40"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="diet-goal-fat"
-                  className="text-xs font-semibold text-[var(--text-muted)]"
-                >
-                  Gordura (g)
-                </label>
-                <input
-                  id="diet-goal-fat"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={fatInput}
-                  onChange={(e) => setFatInput(e.target.value)}
-                  className="num min-h-[46px] rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm font-semibold text-white outline-none focus:border-white/40"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="diet-goal-protein"
-                  className="text-xs font-semibold text-[var(--text-muted)]"
-                >
-                  Proteína (g)
-                </label>
-                <input
-                  id="diet-goal-protein"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  value={proteinInput}
-                  onChange={(e) => setProteinInput(e.target.value)}
-                  className="num min-h-[46px] rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm font-semibold text-white outline-none focus:border-white/40"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1 text-xs text-[var(--text-muted)]">
-              <span className="num">
-                Estimativa pelos macros: {macroEstimatedKcal} kcal
-              </span>
-              <button
-                type="button"
-                onClick={() => setKcalInput(String(macroEstimatedKcal))}
-                className="font-semibold text-white/85 underline-offset-2 hover:underline"
-              >
-                Usar estimativa
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-1.5 border-t border-white/10 pt-3">
-              <label
-                htmlFor="diet-goal-water"
-                className="text-xs font-semibold text-[var(--text-muted)]"
-              >
-                Meta diária de água (ml)
-              </label>
-              <input
-                id="diet-goal-water"
-                type="number"
-                inputMode="numeric"
-                min={250}
-                step={250}
-                value={waterInput}
-                onChange={(e) => setWaterInput(e.target.value)}
-                className="num min-h-[46px] rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-sm font-semibold text-white outline-none focus:border-white/40"
-              />
-            </div>
+        <section className="flex flex-col gap-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[19px] font-bold tracking-[-0.02em] text-white">
+              Metas Diárias
+            </h2>
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              Via planilha
+            </span>
           </div>
 
+          <div data-gl-glass="card" className="frosted-card p-[18px]">
+            <div className="flex flex-col divide-y divide-white/8">
+              <div className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0">
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  Calorias
+                </span>
+                <span className="num text-[14px] font-semibold text-white">
+                  {effectiveGoals.kcalTarget} kcal
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  Proteína
+                </span>
+                <span className="num text-[14px] font-semibold text-white">
+                  {effectiveGoals.proteinTargetG} g
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  Carboidratos
+                </span>
+                <span className="num text-[14px] font-semibold text-white">
+                  {effectiveGoals.carbsTargetG} g
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5">
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  Gordura
+                </span>
+                <span className="num text-[14px] font-semibold text-white">
+                  {effectiveGoals.fatTargetG} g
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 py-2.5 last:pb-0">
+                <span className="text-[13px] text-[var(--text-secondary)]">
+                  Água
+                </span>
+                <span className="num text-[14px] font-semibold text-white">
+                  {effectiveGoals.waterTargetMl ?? 2500} ml
+                </span>
+              </div>
+            </div>
+
+            {effectiveGoals.extraFields &&
+              Object.keys(effectiveGoals.extraFields).length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1 border-t border-white/10 pt-3">
+                  {Object.entries(effectiveGoals.extraFields).map(
+                    ([key, val]) => (
+                      <span
+                        key={key}
+                        className="rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                      >
+                        <strong className="text-white">{key}:</strong> {val}
+                      </span>
+                    ),
+                  )}
+                </div>
+              )}
+          </div>
+
+          <p className="m-0 px-1 text-[11px] leading-snug text-[var(--text-muted)]">
+            Metas gerenciadas pela aba{' '}
+            <strong className="text-white">Dieta & Macros</strong> da planilha
+            (Ajustes → Puxar plano).
+          </p>
+
           <button
-            type="submit"
+            type="button"
             data-gl-glass="pill"
-            className="liquid-pill min-h-[50px] w-full px-5 text-[14px] font-semibold text-white"
+            onClick={onGoToSettings}
+            className="liquid-pill min-h-[48px] w-full px-5 text-[13px] font-semibold text-white"
           >
-            {goalsSavedMsg ? 'Metas salvas' : 'Salvar metas'}
+            Atualizar em Ajustes
           </button>
-        </form>
+        </section>
       )}
 
       <BottomSheet
@@ -971,36 +804,8 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
           form={quickForm}
           setForm={setQuickForm}
           error={quickError}
-          includeTime={false}
           submitLabel="Registrar agora"
           onSubmit={handleSaveQuickMeal}
-        />
-      </BottomSheet>
-
-      <BottomSheet
-        open={planSheetOpen}
-        title={
-          editingTemplate ? 'Editar refeição do plano' : 'Nova refeição no plano'
-        }
-        onClose={() => setPlanSheetOpen(false)}
-      >
-        <MealFormFields
-          form={planForm}
-          setForm={setPlanForm}
-          error={planError}
-          includeTime
-          submitLabel={editingTemplate ? 'Salvar alterações' : 'Salvar no plano'}
-          onSubmit={handleSavePlanMeal}
-          onDelete={
-            editingTemplate?.id !== undefined
-              ? () => {
-                  if (editingTemplate.id !== undefined) {
-                    void archiveMealTemplate(editingTemplate.id);
-                  }
-                  setPlanSheetOpen(false);
-                }
-              : undefined
-          }
         />
       </BottomSheet>
     </div>
@@ -1011,20 +816,16 @@ interface MealFormFieldsProps {
   form: MealFormState;
   setForm: React.Dispatch<React.SetStateAction<MealFormState>>;
   error: string | null;
-  includeTime: boolean;
   submitLabel: string;
   onSubmit: (e: React.FormEvent) => Promise<void>;
-  onDelete?: () => void;
 }
 
 function MealFormFields({
   form,
   setForm,
   error,
-  includeTime,
   submitLabel,
   onSubmit,
-  onDelete,
 }: MealFormFieldsProps) {
   const estimated = estimateKcalFromMacros(
     parseNonNegInt(form.carbsG),
@@ -1050,24 +851,7 @@ function MealFormFields({
         />
       </div>
 
-      <div className={includeTime ? 'grid grid-cols-2 gap-2.5' : 'flex flex-col'}>
-        {includeTime && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-semibold text-[var(--text-muted)]">
-              Horário (opcional)
-            </label>
-            <input
-              type="text"
-              placeholder="12:30"
-              value={form.scheduledTime}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, scheduledTime: e.target.value }))
-              }
-              className="num min-h-[46px] rounded-xl border border-white/15 bg-white/[0.06] px-3.5 text-sm text-white placeholder:text-white/35 outline-none focus:border-white/40"
-            />
-          </div>
-        )}
-
+      <div className="flex flex-col">
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-2">
             <label className="text-xs font-semibold text-[var(--text-muted)]">
@@ -1156,16 +940,6 @@ function MealFormFields({
       >
         {submitLabel}
       </button>
-
-      {onDelete && (
-        <button
-          type="button"
-          onClick={onDelete}
-          className="min-h-[46px] w-full rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-5 text-sm font-semibold text-[var(--danger)]"
-        >
-          Remover do plano
-        </button>
-      )}
     </form>
   );
 }

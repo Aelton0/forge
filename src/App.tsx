@@ -25,7 +25,7 @@ import {
 type WorkoutSubTab = 'dashboard' | 'exercises' | 'history';
 
 const WORKOUT_SUB_TABS: ReadonlyArray<SubNavItem<WorkoutSubTab>> = [
-  { id: 'dashboard', label: 'Painel' },
+  { id: 'dashboard', label: 'Hoje' },
   { id: 'exercises', label: 'Exercícios' },
   { id: 'history', label: 'Histórico' },
 ];
@@ -45,7 +45,7 @@ interface NavState {
 }
 
 const DEFAULT_NAV: NavState = {
-  module: 'workouts',
+  module: 'panel',
   workoutSubTab: 'dashboard',
   dietSubTab: 'today',
   inWorkoutView: false,
@@ -53,7 +53,7 @@ const DEFAULT_NAV: NavState = {
 };
 
 export default function App() {
-  const [module, setModule] = useState<AppModule>('workouts');
+  const [module, setModule] = useState<AppModule>('panel');
   const [workoutSubTab, setWorkoutSubTab] =
     useState<WorkoutSubTab>('dashboard');
   const [dietSubTab, setDietSubTab] = useState<DietSubTab>('today');
@@ -371,7 +371,7 @@ export default function App() {
     >
       <LiquidGlassBackdrop
         containerRef={shellRef}
-        refreshKey={`${module}-${workoutSubTab}-${dietSubTab}-${Boolean(needRefresh)}-${Boolean(backupReminder.shouldWarn)}-${Boolean(activeSession)}`}
+        refreshKey={`${module}-${workoutSubTab}-${dietSubTab}-${Boolean(needRefresh)}-${Boolean(backupReminder.shouldWarn)}-${Boolean(activeSession)}-${appMeta?.controlPanel?.syncedAt ?? 'empty'}`}
       />
 
       <div className="relative z-[2] flex flex-1 flex-col gap-4 px-[18px] pt-[max(20px,env(safe-area-inset-top))] pb-28">
@@ -497,13 +497,11 @@ export default function App() {
           )}
           {module === 'workouts' && workoutSubTab === 'dashboard' && (
             <WorkoutsPage
-              onGoToExercises={() =>
+              onGoToSettings={() =>
                 navigate({
                   ...navRef.current,
-                  module: 'workouts',
-                  workoutSubTab: 'exercises',
+                  module: 'settings',
                   inWorkoutView: false,
-                  historyExerciseId: null,
                 })
               }
               activeSession={activeSession}
@@ -546,11 +544,10 @@ export default function App() {
           {module === 'diet' && (
             <DietPage
               subTab={dietSubTab}
-              onSelectSubTab={(nextSub) =>
+              onGoToSettings={() =>
                 navigate({
                   ...navRef.current,
-                  module: 'diet',
-                  dietSubTab: nextSub,
+                  module: 'settings',
                   inWorkoutView: false,
                 })
               }

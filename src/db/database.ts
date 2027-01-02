@@ -809,6 +809,12 @@ export async function applyPulledPlanToDb(
         }
       }
 
+      if (reconciled.removedWorkoutTemplateIds.length > 0) {
+        await db.workoutTemplates.bulkDelete(
+          reconciled.removedWorkoutTemplateIds,
+        );
+      }
+
       if (reconciled.dietGoals) {
         await db.dietGoals.put(reconciled.dietGoals);
       }

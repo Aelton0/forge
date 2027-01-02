@@ -80,6 +80,12 @@ export function SettingsPage({
   const reminder = evaluateBackupReminder(appMeta, completedSessionsCount);
   const wakeLockOn = Boolean(appMeta?.wakeLockEnabled);
   const autoSyncOn = Boolean(appMeta?.sheetsAutoSyncEnabled);
+  const hasValidSheetsConfig =
+    isValidSheetsWebAppUrl(appMeta?.sheetsWebAppUrl) &&
+    Boolean(appMeta?.sheetsSyncToken?.trim());
+  const hasSyncedSheets = Boolean(
+    appMeta?.sheetsLastPushAt || appMeta?.sheetsLastPullAt
+  );
 
   const displayedSheetsUrl = sheetsConfigDirty
     ? sheetsUrlInput
@@ -483,16 +489,20 @@ export function SettingsPage({
             className={`text-[11px] font-semibold ${
               appMeta?.sheetsSyncDirty
                 ? 'text-[#F5B749]'
-                : appMeta?.sheetsLastPushAt
+                : hasSyncedSheets
                   ? 'text-[#9EE838]'
-                  : 'text-[var(--text-muted)]'
+                  : hasValidSheetsConfig
+                    ? 'text-white'
+                    : 'text-[var(--text-muted)]'
             }`}
           >
             {appMeta?.sheetsSyncDirty
               ? 'Pendente'
-              : appMeta?.sheetsLastPushAt
+              : hasSyncedSheets
                 ? 'Sincronizado'
-                : 'Não configurado'}
+                : hasValidSheetsConfig
+                  ? 'Configurado'
+                  : 'Não configurado'}
           </span>
         </div>
 

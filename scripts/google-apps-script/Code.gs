@@ -755,7 +755,7 @@ function parseResumoEMetas_(ss, weekContext) {
   var sheet = ss.getSheetByName('Resumo & Metas');
   if (!sheet) return null;
 
-  var values = sheet.getDisplayValues();
+  var values = sheet.getDataRange().getDisplayValues();
   var title = '';
   var subtitle = '';
 
@@ -816,10 +816,21 @@ function parseResumoEMetas_(ss, weekContext) {
   if (sectionHeaderRow !== -1) {
     for (var s = 0; s < sectionAnchors.length; s++) {
       var anchor = sectionAnchors[s];
+      var nextAnchorCol =
+        s + 1 < sectionAnchors.length
+          ? sectionAnchors[s + 1].labelCol
+          : values[sectionHeaderRow].length;
       var items = [];
       for (var r4 = sectionHeaderRow + 1; r4 < kpiSearchLimit; r4++) {
         var lbl = String(values[r4][anchor.labelCol] || '').trim();
-        var val = String(values[r4][anchor.labelCol + 1] || '').trim();
+        var val = '';
+        for (var valCol = anchor.labelCol + 1; valCol < nextAnchorCol; valCol++) {
+          var candidateVal = String(values[r4][valCol] || '').trim();
+          if (candidateVal) {
+            val = candidateVal;
+            break;
+          }
+        }
         if (!lbl && !val) continue;
         if (lbl) {
           items.push({ label: lbl, value: val || '—' });

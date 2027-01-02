@@ -110,6 +110,7 @@ export interface ReconciledWorkoutTemplate
 export interface ReconcilePlanResult {
   exercises: Exercise[];
   workoutTemplates: ReconciledWorkoutTemplate[];
+  removedWorkoutTemplateIds: number[];
   dietGoals: DietGoals | null;
   mealTemplates: MealTemplate[];
   controlPanel: ControlPanelSnapshot | null;
@@ -564,6 +565,7 @@ export function reconcilePlanWithLocalData(
 
   const extraKeySet = new Set<string>();
   const exerciseByMatchKey = new Map<string, Exercise>();
+  const matchedExerciseIds = new Set<number>();
 
   for (const workout of plan.workouts) {
     collectKeys(extraKeySet, workout.extraFields);
@@ -573,6 +575,9 @@ export function reconcilePlanWithLocalData(
       const baseKey = normalizeBaseKey(item.name);
       const existing =
         exactExerciseMap.get(exactKey) ?? baseExerciseMap.get(baseKey);
+      if (existing?.id !== undefined) {
+        matchedExerciseIds.add(existing.id);
+      }
       const matchKey =
         existing?.id !== undefined ? `id:${existing.id}` : `exact:${exactKey}`;
 
@@ -637,11 +642,15 @@ export function reconcilePlanWithLocalData(
     if (!baseTemplateMap.has(base)) baseTemplateMap.set(base, tpl);
   }
 
+  const matchedTemplateIds = new Set<number>();
   const workoutTemplates: ReconciledWorkoutTemplate[] = plan.workouts.map(
     (workout) => {
       const exact = normalizeExactKey(workout.name);
       const base = normalizeBaseKey(workout.name);
       const existing = exactTemplateMap.get(exact) ?? baseTemplateMap.get(base);
+      if (existing?.id !== undefined) {
+        matchedTemplateIds.add(existing.id);
+      }
 
       const items: ReconciledWorkoutItem[] = workout.items.map((item) => {
         const exactExKey = normalizeExactKey(item.name);
@@ -741,6 +750,31 @@ export function reconcilePlanWithLocalData(
   }
 
   const exercises = Array.from(exerciseByMatchKey.values());
+  const activeExerciseCount = exercises.length;
+  const removedWorkoutTemplateIds: number[] = [];
+
+  if (plan.workouts.length > 0) {
+    for (const localEx of localData.exercises) {
+      if (
+        localEx.id !== undefined &&
+        !matchedExerciseIds.has(localEx.id) &&
+        !localEx.archived
+      ) {
+        exercises.push({
+          ...localEx,
+          archived: true,
+          updatedAt: nowIso,
+        });
+      }
+    }
+
+    for (const localTpl of localData.workoutTemplates) {
+      if (localTpl.id !== undefined && !matchedTemplateIds.has(localTpl.id)) {
+        removedWorkoutTemplateIds.push(localTpl.id);
+      }
+    }
+  }
+
   let controlPanel: ControlPanelSnapshot | null = null;
   if (plan.controlPanel) {
     for (const dayRow of plan.controlPanel.weeklyRoutine) {
@@ -760,7 +794,7 @@ export function reconcilePlanWithLocalData(
 
   const summaryParts = [
     `${workoutTemplates.length} treinos`,
-    `${exercises.length} exercícios`,
+    `${activeExerciseCount} exercícios`,
     `${plan.mealTemplates.length} refeições`,
   ];
   if (extraFieldKeys.length > 0) {
@@ -770,6 +804,7 @@ export function reconcilePlanWithLocalData(
   return {
     exercises,
     workoutTemplates,
+    removedWorkoutTemplateIds,
     dietGoals,
     mealTemplates,
     controlPanel,

@@ -40,6 +40,9 @@ export function ControlPanelPage({
   const panel = appMeta?.controlPanel;
 
   const todayWeekdayKey = WEEKDAY_NAMES_PT[new Date().getDay()] ?? '';
+  const todayRoutine = panel?.weeklyRoutine.find((row) =>
+    normalizeExactKey(row.day).startsWith(todayWeekdayKey),
+  );
 
   async function handleRefresh() {
     if (pulling || hasActiveSession) return;
@@ -80,7 +83,7 @@ export function ControlPanelPage({
           </p>
         </div>
 
-        {isConfigured && (
+        {isConfigured && Boolean(panel) && (
           <button
             type="button"
             data-gl-glass="pill"
@@ -151,6 +154,11 @@ export function ControlPanelPage({
                   {panel.currentPhase}
                 </span>
               )}
+              {appMeta?.sheetsSyncDirty && (
+                <span className="rounded-full border border-[#F5B749]/35 bg-[#F5B749]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[#F5B749]">
+                  Envio pendente
+                </span>
+              )}
               <span className="num ml-auto text-[11px] text-[var(--text-muted)]">
                 {formatShortDatePtBr(panel.syncedAt)}
               </span>
@@ -166,6 +174,40 @@ export function ControlPanelPage({
               </p>
             )}
           </section>
+
+          {todayRoutine && (
+            <section
+              data-gl-glass="card"
+              className="frosted-card border-[#9EE838]/30 bg-[#9EE838]/[0.05] p-[18px]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold tracking-[0.06em] text-[#9EE838] uppercase">
+                  Foco de Hoje
+                </span>
+                <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {todayRoutine.day}
+                </span>
+              </div>
+              <div className="mt-1.5 text-[15px] font-bold text-white">
+                {todayRoutine.workout}
+              </div>
+              {(todayRoutine.suggestedTime || todayRoutine.preWorkoutMeal) && (
+                <div className="num mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[var(--text-muted)]">
+                  {todayRoutine.suggestedTime && (
+                    <span>Horário: {todayRoutine.suggestedTime}</span>
+                  )}
+                  {todayRoutine.preWorkoutMeal && (
+                    <span>Pré-treino: {todayRoutine.preWorkoutMeal}</span>
+                  )}
+                </div>
+              )}
+              {todayRoutine.notes && (
+                <p className="mt-1.5 mb-0 text-[12px] leading-snug text-[var(--text-secondary)]">
+                  {todayRoutine.notes}
+                </p>
+              )}
+            </section>
+          )}
 
           {panel.sections.map((section) => (
             <section
@@ -270,19 +312,33 @@ export function ControlPanelPage({
                 Critérios de Reavaliação & Segurança
               </div>
               <div className="flex flex-col gap-2.5">
-                {panel.criteria.map((crit) => (
-                  <div
-                    key={crit.label}
-                    className="rounded-2xl border border-white/10 bg-white/[0.03] p-3"
-                  >
-                    <div className="text-[12px] font-bold text-white">
-                      {crit.label}
+                {panel.criteria.map((crit) => {
+                  const isAlert =
+                    /atencao|quadril|saude|seguranca|alerta|dor/.test(
+                      normalizeExactKey(crit.label),
+                    );
+                  return (
+                    <div
+                      key={crit.label}
+                      className={`rounded-2xl border p-3 ${
+                        isAlert
+                          ? 'border-[#F5B749]/40 bg-[#F5B749]/[0.08]'
+                          : 'border-white/10 bg-white/[0.03]'
+                      }`}
+                    >
+                      <div
+                        className={`text-[12px] font-bold ${
+                          isAlert ? 'text-[#F5B749]' : 'text-white'
+                        }`}
+                      >
+                        {crit.label}
+                      </div>
+                      <p className="mt-1 mb-0 text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                        {crit.description}
+                      </p>
                     </div>
-                    <p className="mt-1 mb-0 text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                      {crit.description}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}

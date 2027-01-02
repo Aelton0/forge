@@ -27,7 +27,7 @@ import type {
 } from '../domain/types';
 
 interface WorkoutsPageProps {
-  onGoToExercises: () => void;
+  onGoToSettings: () => void;
   activeSession?: Session;
   onStartWorkout: (tpl: WorkoutTemplate) => void;
   onResumeSession: () => void;
@@ -36,6 +36,7 @@ interface WorkoutsPageProps {
 const BADGE_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 export function WorkoutsPage({
+  onGoToSettings,
   activeSession,
   onStartWorkout,
   onResumeSession,
@@ -330,13 +331,21 @@ export function WorkoutsPage({
       {templates.length === 0 ? (
         <div
           data-gl-glass="card"
-          className="frosted-card flex flex-col gap-2 p-4 text-sm text-[var(--text-muted)]"
+          className="frosted-card flex flex-col items-start gap-3 p-4 text-sm text-[var(--text-muted)]"
         >
           <p className="m-0">
             Nenhum treino sincronizado ainda. Vá em{' '}
             <strong className="text-white">Ajustes → Puxar plano</strong> para
             carregar seus treinos da planilha.
           </p>
+          <button
+            type="button"
+            data-gl-glass="pill"
+            onClick={onGoToSettings}
+            className="liquid-pill min-h-[42px] px-4 text-xs font-semibold text-white"
+          >
+            Ir para Ajustes
+          </button>
         </div>
       ) : (
         <div className="flex flex-col gap-2.5">

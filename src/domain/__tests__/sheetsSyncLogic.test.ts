@@ -422,4 +422,138 @@ describe('sheetsSyncLogic', () => {
     expect(result.controlPanel?.criteria).toHaveLength(1);
     expect(result.extraFieldKeys).toEqual(['Cardio Extra']);
   });
+
+  it('prunes removed workout templates and archives removed exercises when workouts are present', () => {
+    const localData: ForgeBackupData = {
+      exercises: [
+        {
+          id: 10,
+          name: 'Supino Reto',
+          modality: 'strength',
+          defaultLoadStepKg: 2.5,
+          defaultRestSec: 90,
+          archived: false,
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+        {
+          id: 11,
+          name: 'Exercício Removido',
+          modality: 'strength',
+          defaultLoadStepKg: 2.5,
+          defaultRestSec: 90,
+          archived: false,
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+      workoutTemplates: [
+        {
+          id: 5,
+          name: 'Upper A',
+          modality: 'strength',
+          items: [{ exerciseId: 10, targetSets: 3 }],
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+        {
+          id: 6,
+          name: 'Treino Antigo',
+          modality: 'strength',
+          items: [{ exerciseId: 11, targetSets: 3 }],
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+      sessions: [],
+      setLogs: [],
+      dietGoals: null,
+      mealTemplates: [],
+      mealLogs: [],
+      waterLogs: [],
+    };
+
+    const validated = validateSheetsPlanPayload({
+      ok: true,
+      version: 1,
+      fetchedAt: '2027-01-04T10:00:00.000Z',
+      workouts: [
+        {
+          name: 'Upper A',
+          items: [{ name: 'Supino Reto', targetSets: 4 }],
+        },
+      ],
+      mealTemplates: [],
+    });
+    if (!validated.ok) throw new Error('Expected valid plan');
+
+    const result = reconcilePlanWithLocalData(
+      validated.plan,
+      localData,
+      '2027-01-04T12:00:00.000Z',
+    );
+
+    expect(result.removedWorkoutTemplateIds).toEqual([6]);
+    const activeEx = result.exercises.filter((e) => !e.archived);
+    const archivedEx = result.exercises.filter((e) => e.archived);
+    expect(activeEx.map((e) => e.id)).toEqual([10]);
+    expect(archivedEx.map((e) => e.id)).toEqual([11]);
+    expect(result.summaryText).toContain('1 treinos · 1 exercícios');
+  });
+
+  it('does not prune workouts or archive exercises on a controlPanel-only payload', () => {
+    const localData: ForgeBackupData = {
+      exercises: [
+        {
+          id: 10,
+          name: 'Supino Reto',
+          modality: 'strength',
+          defaultLoadStepKg: 2.5,
+          defaultRestSec: 90,
+          archived: false,
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+      workoutTemplates: [
+        {
+          id: 5,
+          name: 'Upper A',
+          modality: 'strength',
+          items: [{ exerciseId: 10, targetSets: 3 }],
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+      sessions: [],
+      setLogs: [],
+      dietGoals: null,
+      mealTemplates: [],
+      mealLogs: [],
+      waterLogs: [],
+    };
+
+    const validated = validateSheetsPlanPayload({
+      ok: true,
+      version: 1,
+      fetchedAt: '2027-01-04T10:00:00.000Z',
+      workouts: [],
+      mealTemplates: [],
+      controlPanel: {
+        sections: [
+          {
+            title: 'EVOLUÇÃO CORPORAL',
+            items: [{ label: 'Peso', value: '77 kg' }],
+          },
+        ],
+        weeklyRoutine: [],
+        criteria: [],
+      },
+    });
+    if (!validated.ok) throw new Error('Expected valid plan');
+
+    const result = reconcilePlanWithLocalData(validated.plan, localData);
+    expect(result.removedWorkoutTemplateIds).toEqual([]);
+    expect(result.exercises).toEqual([]);
+  });
 });
