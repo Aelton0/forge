@@ -48,10 +48,18 @@ export function ControlPanelPage({
     try {
       const outcome = await pullFromGoogleSheets();
       if (outcome.ok) {
-        setFeedback({
-          kind: 'ok',
-          message: 'Painel atualizado com os dados da planilha.',
-        });
+        if (!outcome.hasControlPanel) {
+          setFeedback({
+            kind: 'error',
+            message:
+              'A planilha respondeu sem os dados do Painel de Controle. Cole o Code.gs atualizado no Apps Script e publique uma Nova versão em Implantar → Gerenciar implantações.',
+          });
+        } else {
+          setFeedback({
+            kind: 'ok',
+            message: 'Painel atualizado com os dados da planilha.',
+          });
+        }
       } else {
         setFeedback({ kind: 'error', message: outcome.error });
       }

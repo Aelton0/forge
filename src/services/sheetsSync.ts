@@ -19,6 +19,7 @@ export type SheetsPullOutcome =
       pulledAt: string;
       summaryText: string;
       extraFieldKeys: string[];
+      hasControlPanel: boolean;
       warnings?: string[];
     }
   | { ok: false; error: string };
@@ -191,6 +192,7 @@ export async function pullFromGoogleSheets(): Promise<SheetsPullOutcome> {
       pulledAt,
       summaryText: applied.summaryText,
       extraFieldKeys: applied.extraFieldKeys,
+      hasControlPanel: Boolean(validated.plan.controlPanel),
       warnings: validated.plan.warnings,
     };
   } catch (err) {
