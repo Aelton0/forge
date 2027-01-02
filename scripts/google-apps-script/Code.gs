@@ -54,10 +54,61 @@ function doGet(e) {
     }
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var weekContext = detectCurrentWeekContext_(ss);
-    var workouts = parseTreinoSemanal_(ss, weekContext);
-    var diet = parseDietaEMacros_(ss);
-    var controlPanel = parseResumoEMetas_(ss, weekContext);
+    var warnings = [];
+
+    var weekContext = {
+      currentWeek: 1,
+      currentPhase: 'Adaptação',
+      cycleStartDate: undefined,
+      weeks: [],
+      colDieta: -1,
+      colTreino: -1,
+      warnings: [],
+    };
+    try {
+      weekContext = detectCurrentWeekContext_(ss);
+      if (weekContext.warnings && weekContext.warnings.length > 0) {
+        warnings = warnings.concat(weekContext.warnings);
+      }
+    } catch (errWeek) {
+      warnings.push(
+        'Erro ao ler Acompanhamento: ' +
+          (errWeek && errWeek.message ? errWeek.message : String(errWeek)),
+      );
+    }
+
+    var workouts = [];
+    try {
+      workouts = parseTreinoSemanal_(ss, weekContext, warnings);
+    } catch (errWork) {
+      warnings.push(
+        'Erro ao ler Treino Semanal: ' +
+          (errWork && errWork.message ? errWork.message : String(errWork)),
+      );
+    }
+
+    var diet = { dietGoals: null, mealTemplates: [], warnings: [] };
+    try {
+      diet = parseDietaEMacros_(ss);
+      if (diet.warnings && diet.warnings.length > 0) {
+        warnings = warnings.concat(diet.warnings);
+      }
+    } catch (errDiet) {
+      warnings.push(
+        'Erro ao ler Dieta & Macros: ' +
+          (errDiet && errDiet.message ? errDiet.message : String(errDiet)),
+      );
+    }
+
+    var controlPanel = null;
+    try {
+      controlPanel = parseResumoEMetas_(ss, weekContext, warnings);
+    } catch (errPanel) {
+      warnings.push(
+        'Erro ao ler Resumo & Metas: ' +
+          (errPanel && errPanel.message ? errPanel.message : String(errPanel)),
+      );
+    }
 
     return jsonResponse_({
       ok: true,
@@ -70,7 +121,7 @@ function doGet(e) {
       dietGoals: diet.dietGoals,
       mealTemplates: diet.mealTemplates,
       controlPanel: controlPanel,
-      warnings: diet.warnings.concat(weekContext.warnings),
+      warnings: warnings,
     });
   } catch (err) {
     return jsonResponse_({
@@ -96,10 +147,11 @@ function doPost(e) {
     }
 
     var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var pushWarnings = [];
     var weekContext = detectCurrentWeekContext_(ss);
 
-    updateDiarioDeCargas_(ss, payload.weeklyLoadSummary || [], weekContext);
-    updateAcompanhamento_(ss, payload.weeklyAdherenceSummary || [], weekContext);
+    updateDiarioDeCargas_(ss, payload.weeklyLoadSummary || [], weekContext, pushWarnings);
+    updateAcompanhamento_(ss, payload.weeklyAdherenceSummary || [], weekContext, pushWarnings);
 
     writeMirrorTab_(
       ss,
@@ -165,6 +217,7 @@ function doPost(e) {
       ok: true,
       pushedAt: new Date().toISOString(),
       currentWeek: weekContext.currentWeek,
+      warnings: pushWarnings,
     });
   } catch (err) {
     return jsonResponse_({
@@ -181,6 +234,44 @@ function doPost(e) {
 }
 
 // ---------- Helpers de normalização e parsing ----------
+
+function findSheetFlexible_(ss, exactName, keywords, warnings) {
+  var exact = ss.getSheetByName(exactName);
+  if (exact) return exact;
+
+  var sheets = ss.getSheets();
+  for (var i = 0; i < sheets.length; i++) {
+    var nameNorm = normExact_(sheets[i].getName());
+    var allMatch = true;
+    for (var k = 0; k < keywords.length; k++) {
+      if (nameNorm.indexOf(keywords[k]) === -1) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (allMatch) {
+      if (warnings) {
+        warnings.push(
+          'Aba "' + exactName + '" encontrada como "' + sheets[i].getName() + '".',
+        );
+      }
+      return sheets[i];
+    }
+  }
+  return null;
+}
+
+function setValueSafe_(range, value, warnings, label) {
+  var formula = range.getFormula();
+  if (formula) {
+    if (warnings) {
+      warnings.push('Fórmula preservada em ' + (label || range.getA1Notation()) + '.');
+    }
+    return false;
+  }
+  range.setValue(value);
+  return true;
+}
 
 function normExact_(text) {
   return String(text || '')
@@ -253,14 +344,16 @@ function parseSheetDate_(val) {
 }
 
 function detectCurrentWeekContext_(ss) {
-  var sheet = ss.getSheetByName('Acompanhamento');
   var warnings = [];
+  var sheet = findSheetFlexible_(ss, 'Acompanhamento', ['acompanhamento'], warnings);
   if (!sheet) {
     return {
       currentWeek: 1,
       currentPhase: 'Adaptação',
       cycleStartDate: undefined,
       weeks: [],
+      colDieta: -1,
+      colTreino: -1,
       warnings: ['Aba Acompanhamento não encontrada; usando Semana 1.'],
     };
   }
@@ -342,8 +435,18 @@ function detectCurrentWeekContext_(ss) {
   };
 }
 
-function parseTreinoSemanal_(ss, weekContext) {
-  var sheet = ss.getSheetByName('Treino Semanal');
+function extractWorkoutTitle_(rawTitle) {
+  var firstSeg = String(rawTitle || '').split(/[—–:-]/)[0].trim();
+  var cleanName = firstSeg || String(rawTitle || '').trim();
+  return cleanName
+    .toLowerCase()
+    .replace(/\b\w/g, function (ch) {
+      return ch.toUpperCase();
+    });
+}
+
+function parseTreinoSemanal_(ss, weekContext, warnings) {
+  var sheet = findSheetFlexible_(ss, 'Treino Semanal', ['treino'], warnings);
   if (!sheet) return [];
   var values = sheet.getDataRange().getValues();
 
@@ -354,58 +457,70 @@ function parseTreinoSemanal_(ss, weekContext) {
   var workouts = [];
   var currentWorkout = null;
   var activeHeaders = null;
+  var pendingTitle = null;
 
   for (var r = 0; r < values.length; r++) {
     var row = values[r];
     var col0 = String(row[0] || '').trim();
     var col1 = String(row[1] || '').trim();
+    var col0Norm = normExact_(col0);
 
     // Ignorar tabela de volume semanal no final da aba
-    if (normExact_(col0).indexOf('volume semanal') !== -1) {
+    if (col0Norm.indexOf('volume semanal') !== -1) {
       break;
-    }
-
-    // Cabeçalho de bloco de treino (ex: "LOWER A — Terça (Foco Quadríceps + Core)")
-    if (
-      col0 &&
-      !col1 &&
-      col0.indexOf('—') !== -1 &&
-      normExact_(col0).indexOf('total de series') === -1
-    ) {
-      if (currentWorkout && currentWorkout.items.length > 0) {
-        workouts.push(currentWorkout);
-      }
-      var cleanName = col0.split('—')[0].trim();
-      cleanName = cleanName
-        .toLowerCase()
-        .replace(/\b\w/g, function (ch) {
-          return ch.toUpperCase();
-        });
-      currentWorkout = {
-        name: cleanName,
-        items: [],
-      };
-      activeHeaders = null;
-      continue;
     }
 
     // Linha de cabeçalho de tabela (# | Exercício | ...)
     if (col0 === '#' && normExact_(col1).indexOf('exercicio') !== -1) {
+      if (pendingTitle) {
+        if (currentWorkout && currentWorkout.items.length > 0) {
+          workouts.push(currentWorkout);
+        }
+        currentWorkout = {
+          name: extractWorkoutTitle_(pendingTitle),
+          items: [],
+        };
+        pendingTitle = null;
+      }
       activeHeaders = row.map(function (h) {
         return String(h || '').trim();
       });
       continue;
     }
 
-    if (!currentWorkout || !activeHeaders) continue;
-
-    // Fim do bloco atual
-    if (!col0 || normExact_(col0).indexOf('total de series') !== -1) {
+    // Cabeçalho de bloco de treino (ex: "LOWER A — Terça" ou "LOWER A - Terça" ou título antes de # | Exercício)
+    if (
+      col0 &&
+      !col1 &&
+      col0Norm.indexOf('total de series') === -1 &&
+      col0Norm.indexOf('como usar') === -1 &&
+      col0Norm.indexOf('observa') !== 0
+    ) {
+      if (/[—–:-]/.test(col0)) {
+        if (currentWorkout && currentWorkout.items.length > 0) {
+          workouts.push(currentWorkout);
+        }
+        currentWorkout = {
+          name: extractWorkoutTitle_(col0),
+          items: [],
+        };
+        activeHeaders = null;
+        pendingTitle = null;
+      } else {
+        pendingTitle = col0;
+      }
       continue;
     }
 
-    // Linha de exercício (col0 é número)
-    if (!/^\d+$/.test(col0) || !col1) {
+    if (!currentWorkout || !activeHeaders) continue;
+
+    // Fim do bloco atual
+    if (!col0 || col0Norm.indexOf('total de series') !== -1) {
+      continue;
+    }
+
+    // Linha de exercício (suporta 1, 1., 1A, 1B, A1, B2)
+    if ((!/^\d+[a-z]?\.?$/i.test(col0) && !/^[a-z]\d+\.?$/i.test(col0)) || !col1) {
       continue;
     }
 
@@ -478,8 +593,8 @@ function parseTreinoSemanal_(ss, weekContext) {
 }
 
 function parseDietaEMacros_(ss) {
-  var sheet = ss.getSheetByName('Dieta & Macros');
   var warnings = [];
+  var sheet = findSheetFlexible_(ss, 'Dieta & Macros', ['dieta'], warnings);
   if (!sheet) {
     return {
       dietGoals: null,
@@ -582,9 +697,15 @@ function parseDietaEMacros_(ss) {
     if (!mealHeaders) continue;
     if (firstNorm.indexOf('tabela de substituicoes') !== -1) break;
 
-    if (firstNorm.indexOf('subtotal') === 0) {
-      // Ex: "Subtotal — 1. Café da Manhã (07:30)"
-      var cleanMeal = firstCell.replace(/^Subtotal\s*[—-]\s*/i, '').trim();
+    if (
+      (firstNorm.indexOf('subtotal') === 0 ||
+        firstNorm.indexOf('total') === 0) &&
+      firstNorm.indexOf('total diario') === -1 &&
+      firstNorm.indexOf('total do dia') === -1 &&
+      firstNorm.indexOf('total geral') === -1
+    ) {
+      // Ex: "Subtotal — 1. Café da Manhã (07:30)" ou "Total - Café da Manhã"
+      var cleanMeal = firstCell.replace(/^(?:Sub)?total\s*[—–:-]\s*/i, '').trim();
       cleanMeal = cleanMeal.replace(/^\d+\.\s*/, '').trim();
       var timeMatch = cleanMeal.match(/\((\d{1,2}:\d{2})[^)]*\)/);
       var scheduledTime = timeMatch ? timeMatch[1] : undefined;
@@ -613,6 +734,47 @@ function parseDietaEMacros_(ss) {
     }
   }
 
+  // Fallback: tabela direta de 1 linha por refeição (sem linhas Subtotal/Total)
+  if (mealTemplates.length === 0 && mealHeaders) {
+    var inMealTable = false;
+    for (var r3 = 0; r3 < values.length; r3++) {
+      var row3 = values[r3];
+      var c3 = String(row3[0] || '').trim();
+      var c3Norm = normExact_(c3);
+      if (c3Norm.indexOf('refeicao') === 0) {
+        inMealTable = true;
+        continue;
+      }
+      if (!inMealTable) continue;
+      if (c3Norm.indexOf('tabela de substituicoes') !== -1) break;
+      if (!c3) continue;
+      if (
+        c3Norm.indexOf('subtotal') === 0 ||
+        c3Norm.indexOf('total') === 0
+      ) {
+        continue;
+      }
+      var kVal = colKcal !== -1 ? Math.round(toNumberPtBr_(row3[colKcal]) || 0) : 0;
+      var pVal = colProt !== -1 ? Math.round(toNumberPtBr_(row3[colProt]) || 0) : 0;
+      var cbVal = colCarb !== -1 ? Math.round(toNumberPtBr_(row3[colCarb]) || 0) : 0;
+      var fVal = colFat !== -1 ? Math.round(toNumberPtBr_(row3[colFat]) || 0) : 0;
+      if (kVal <= 0 && pVal <= 0 && cbVal <= 0 && fVal <= 0) continue;
+
+      var cleanDirect = c3.replace(/^\d+\.\s*/, '').trim();
+      var tm = cleanDirect.match(/\((\d{1,2}:\d{2})[^)]*\)/);
+      var directObj = {
+        name: cleanDirect.replace(/\s*\([^)]*\)\s*/g, ' ').trim() || cleanDirect,
+        scheduledTime: tm ? tm[1] : undefined,
+        kcal: kVal,
+        proteinG: pVal,
+        carbsG: cbVal,
+        fatG: fVal,
+        order: mealTemplates.length + 1,
+      };
+      mealTemplates.push(directObj);
+    }
+  }
+
   return {
     dietGoals: dietGoals,
     mealTemplates: mealTemplates,
@@ -636,9 +798,9 @@ function findWeekNumForDate_(dateYmd, weekContext) {
   return matched;
 }
 
-function updateDiarioDeCargas_(ss, weeklyLoadSummary, weekContext) {
+function updateDiarioDeCargas_(ss, weeklyLoadSummary, weekContext, warnings) {
   if (!weeklyLoadSummary || weeklyLoadSummary.length === 0) return;
-  var sheet = ss.getSheetByName('Diário de Cargas');
+  var sheet = findSheetFlexible_(ss, 'Diário de Cargas', ['cargas'], warnings);
   if (!sheet) return;
 
   var values = sheet.getDataRange().getValues();
@@ -684,14 +846,24 @@ function updateDiarioDeCargas_(ss, weeklyLoadSummary, weekContext) {
     var targetRow = exactRowMap[key] || exerciseOnlyRowMap[normBase_(item.exerciseName)];
     if (!targetRow) continue;
 
-    sheet.getRange(targetRow, cols.cargaCol).setValue(item.loadKg);
-    sheet.getRange(targetRow, cols.repsCol).setValue(item.repsOrSec);
+    setValueSafe_(
+      sheet.getRange(targetRow, cols.cargaCol),
+      item.loadKg,
+      warnings,
+      'Diário de Cargas (' + item.exerciseName + ' Carga)',
+    );
+    setValueSafe_(
+      sheet.getRange(targetRow, cols.repsCol),
+      item.repsOrSec,
+      warnings,
+      'Diário de Cargas (' + item.exerciseName + ' Reps)',
+    );
   }
 }
 
-function updateAcompanhamento_(ss, weeklyAdherenceSummary, weekContext) {
+function updateAcompanhamento_(ss, weeklyAdherenceSummary, weekContext, warnings) {
   if (!weeklyAdherenceSummary || weeklyAdherenceSummary.length === 0) return;
-  var sheet = ss.getSheetByName('Acompanhamento');
+  var sheet = findSheetFlexible_(ss, 'Acompanhamento', ['acompanhamento'], warnings);
   if (!sheet || !weekContext.weeks) return;
 
   for (var i = 0; i < weeklyAdherenceSummary.length; i++) {
@@ -707,14 +879,20 @@ function updateAcompanhamento_(ss, weeklyAdherenceSummary, weekContext) {
     if (!weekInfo) continue;
 
     if (weekContext.colDieta !== -1 && item.dietAdherencePct !== null) {
-      sheet
-        .getRange(weekInfo.rowIdx1Based, weekContext.colDieta + 1)
-        .setValue(item.dietAdherencePct / 100);
+      setValueSafe_(
+        sheet.getRange(weekInfo.rowIdx1Based, weekContext.colDieta + 1),
+        item.dietAdherencePct / 100,
+        warnings,
+        'Acompanhamento Sem ' + wn + ' Dieta',
+      );
     }
     if (weekContext.colTreino !== -1) {
-      sheet
-        .getRange(weekInfo.rowIdx1Based, weekContext.colTreino + 1)
-        .setValue(item.completedWorkouts);
+      setValueSafe_(
+        sheet.getRange(weekInfo.rowIdx1Based, weekContext.colTreino + 1),
+        item.completedWorkouts,
+        warnings,
+        'Acompanhamento Sem ' + wn + ' Treino',
+      );
     }
   }
 }
@@ -724,9 +902,23 @@ function writeMirrorTab_(ss, tabName, headers, rows) {
   if (!sheet) {
     sheet = ss.insertSheet(tabName);
   }
-  sheet.clearContents();
   var all = [headers].concat(rows);
+  var prevLastRow = sheet.getLastRow();
+  var prevLastCol = sheet.getLastColumn();
+
   sheet.getRange(1, 1, all.length, headers.length).setValues(all);
+
+  if (prevLastRow > all.length) {
+    var clearCols = Math.max(prevLastCol, headers.length);
+    sheet
+      .getRange(all.length + 1, 1, prevLastRow - all.length, clearCols)
+      .clearContent();
+  }
+  if (prevLastCol > headers.length) {
+    sheet
+      .getRange(1, headers.length + 1, all.length, prevLastCol - headers.length)
+      .clearContent();
+  }
 }
 
 function writeEstadoAtualTab_(ss, data, pushedAt) {
@@ -742,6 +934,32 @@ function writeEstadoAtualTab_(ss, data, pushedAt) {
     ['Carbo (g)', goals.carbsTargetG || '', 'Gordura (g)', goals.fatTargetG || ''],
     ['Água (ml)', goals.waterTargetMl || '', 'Treinos ativos', templates.length],
     ['Refeições ativas', meals.length, '', ''],
+    ['', '', '', ''],
+    ['CONTRATO IA <-> FORGE', 'Regra de compatibilidade', '', ''],
+    [
+      'Colunas extras',
+      'Pode adicionar colunas novas em Treino Semanal, Dieta & Macros e Resumo & Metas — o app exibe automaticamente.',
+      '',
+      '',
+    ],
+    [
+      'Cabeçalhos',
+      'Mantenha # e Exercício nos treinos e Refeição/macros na dieta; bi-sets (1A, 1B) e separadores (—, -, :) são aceitos.',
+      '',
+      '',
+    ],
+    [
+      'Fórmulas',
+      'O Forge nunca sobrescreve células com fórmulas; mantenha as células de entrada sem fórmula.',
+      '',
+      '',
+    ],
+    [
+      'Fonte de verdade',
+      'Edite planos apenas na planilha; o app sincroniza execução (cargas, séries, refeições e água).',
+      '',
+      '',
+    ],
   ];
   writeMirrorTab_(
     ss,
@@ -751,8 +969,8 @@ function writeEstadoAtualTab_(ss, data, pushedAt) {
   );
 }
 
-function parseResumoEMetas_(ss, weekContext) {
-  var sheet = ss.getSheetByName('Resumo & Metas');
+function parseResumoEMetas_(ss, weekContext, warnings) {
+  var sheet = findSheetFlexible_(ss, 'Resumo & Metas', ['resumo'], warnings);
   if (!sheet) return null;
 
   var values = sheet.getDataRange().getDisplayValues();

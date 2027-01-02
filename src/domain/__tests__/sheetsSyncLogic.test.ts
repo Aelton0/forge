@@ -556,4 +556,73 @@ describe('sheetsSyncLogic', () => {
     expect(result.removedWorkoutTemplateIds).toEqual([]);
     expect(result.exercises).toEqual([]);
   });
+
+  it('tolerates partial invalid items/meals with warnings and preserves valid data', () => {
+    const validated = validateSheetsPlanPayload({
+      ok: true,
+      version: 1,
+      fetchedAt: '2027-01-04T10:00:00.000Z',
+      workouts: [
+        {
+          name: 'Upper A',
+          items: [
+            { name: 'Supino Reto', targetSets: 3 },
+            { name: '', targetSets: 0 },
+          ],
+        },
+      ],
+      mealTemplates: [
+        { name: 'Café', kcal: 400, proteinG: 25, carbsG: 45, fatG: 12, order: 1 },
+        { name: '', kcal: -10, proteinG: 0, carbsG: 0, fatG: 0, order: 2 },
+      ],
+      dietGoals: { kcalTarget: -100, proteinTargetG: 0, carbsTargetG: 0, fatTargetG: 0 },
+    });
+
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+
+    expect(validated.plan.workouts).toHaveLength(1);
+    expect(validated.plan.workouts[0].items).toHaveLength(1);
+    expect(validated.plan.mealTemplates).toHaveLength(1);
+    expect(validated.plan.dietGoals).toBeNull();
+    expect(validated.plan.warnings?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('does not archive local meals when pulled payload has mealTemplates: []', () => {
+    const localData: ForgeBackupData = {
+      exercises: [],
+      workoutTemplates: [],
+      sessions: [],
+      setLogs: [],
+      dietGoals: null,
+      mealTemplates: [
+        {
+          id: 1,
+          name: 'Café da Manhã',
+          kcal: 400,
+          carbsG: 45,
+          fatG: 15,
+          proteinG: 22,
+          order: 1,
+          archived: false,
+          createdAt: '2027-01-01T00:00:00.000Z',
+          updatedAt: '2027-01-01T00:00:00.000Z',
+        },
+      ],
+      mealLogs: [],
+      waterLogs: [],
+    };
+
+    const validated = validateSheetsPlanPayload({
+      ok: true,
+      version: 1,
+      fetchedAt: '2027-01-04T10:00:00.000Z',
+      workouts: [{ name: 'Upper A', items: [{ name: 'Supino', targetSets: 3 }] }],
+      mealTemplates: [],
+    });
+    if (!validated.ok) throw new Error('Expected valid plan');
+
+    const result = reconcilePlanWithLocalData(validated.plan, localData);
+    expect(result.mealTemplates).toEqual([]);
+  });
 });

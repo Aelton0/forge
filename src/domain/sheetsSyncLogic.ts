@@ -279,17 +279,40 @@ function validateWorkoutItem(item: unknown): SheetsWorkoutItemPlan | null {
   };
 }
 
-function validateWorkout(workout: unknown): SheetsWorkoutPlan | null {
-  if (!isRecord(workout)) return null;
+function validateWorkout(
+  workout: unknown,
+  warnings: string[],
+): SheetsWorkoutPlan | null {
+  if (!isRecord(workout)) {
+    warnings.push('Um treino com formato inválido foi ignorado.');
+    return null;
+  }
   const name = asOptionalCleanString(workout.name);
   if (!name || !Array.isArray(workout.items) || workout.items.length === 0) {
+    warnings.push(
+      name
+        ? `Treino "${name}" sem exercícios válidos foi ignorado.`
+        : 'Um treino sem nome ou exercícios foi ignorado.',
+    );
     return null;
   }
   const items: SheetsWorkoutItemPlan[] = [];
+  let skippedItems = 0;
   for (const rawItem of workout.items) {
     const parsed = validateWorkoutItem(rawItem);
-    if (!parsed) return null;
+    if (!parsed) {
+      skippedItems += 1;
+      continue;
+    }
     items.push(parsed);
+  }
+  if (skippedItems > 0) {
+    warnings.push(
+      `${skippedItems} ${skippedItems === 1 ? 'exercício ignorado' : 'exercícios ignorados'} em "${name}" por dados inválidos.`,
+    );
+  }
+  if (items.length === 0) {
+    return null;
   }
   const modality: Modality | undefined =
     workout.modality === 'strength' ||
@@ -452,47 +475,48 @@ export function validateSheetsPlanPayload(
     return { ok: false, error: msg };
   }
 
-  if (!Array.isArray(raw.workouts)) {
-    return { ok: false, error: 'Lista de treinos ausente no retorno da planilha.' };
-  }
-
+  const validationWarnings: string[] = [];
   const workouts: SheetsWorkoutPlan[] = [];
-  for (const rawWorkout of raw.workouts) {
-    const parsed = validateWorkout(rawWorkout);
-    if (!parsed) {
-      return {
-        ok: false,
-        error: 'Um ou mais treinos na planilha estão com estrutura inválida.',
-      };
+  if (Array.isArray(raw.workouts)) {
+    for (const rawWorkout of raw.workouts) {
+      const parsed = validateWorkout(rawWorkout, validationWarnings);
+      if (parsed) {
+        workouts.push(parsed);
+      }
     }
-    workouts.push(parsed);
+  } else if (raw.workouts !== undefined) {
+    validationWarnings.push('Lista de treinos com formato inválido foi ignorada.');
   }
 
   let dietGoals: SheetsDietGoalsPlan | null = null;
   if (raw.dietGoals !== undefined && raw.dietGoals !== null) {
     dietGoals = validateDietGoals(raw.dietGoals);
     if (!dietGoals) {
-      return {
-        ok: false,
-        error: 'As metas nutricionais na planilha estão inválidas.',
-      };
+      validationWarnings.push(
+        'Metas nutricionais ignoradas por formato inválido.',
+      );
     }
   }
 
   const mealTemplates: SheetsMealPlan[] = [];
   if (raw.mealTemplates !== undefined) {
     if (!Array.isArray(raw.mealTemplates)) {
-      return { ok: false, error: 'Lista de refeições inválida na planilha.' };
-    }
-    for (let i = 0; i < raw.mealTemplates.length; i += 1) {
-      const parsed = validateMeal(raw.mealTemplates[i], i + 1);
-      if (!parsed) {
-        return {
-          ok: false,
-          error: 'Uma ou mais refeições na planilha estão com dados inválidos.',
-        };
+      validationWarnings.push('Lista de refeições inválida foi ignorada.');
+    } else {
+      let skippedMeals = 0;
+      for (let i = 0; i < raw.mealTemplates.length; i += 1) {
+        const parsed = validateMeal(raw.mealTemplates[i], i + 1);
+        if (!parsed) {
+          skippedMeals += 1;
+          continue;
+        }
+        mealTemplates.push(parsed);
       }
-      mealTemplates.push(parsed);
+      if (skippedMeals > 0) {
+        validationWarnings.push(
+          `${skippedMeals} ${skippedMeals === 1 ? 'refeição ignorada' : 'refeições ignoradas'} por dados inválidos.`,
+        );
+      }
     }
   }
 
@@ -513,9 +537,15 @@ export function validateSheetsPlanPayload(
     };
   }
 
-  const warnings = Array.isArray(raw.warnings)
-    ? raw.warnings.filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
-    : undefined;
+  const rawWarnings = Array.isArray(raw.warnings)
+    ? raw.warnings.filter(
+        (w): w is string => typeof w === 'string' && w.trim().length > 0,
+      )
+    : [];
+  const mergedWarnings = Array.from(
+    new Set([...rawWarnings, ...validationWarnings]),
+  );
+  const warnings = mergedWarnings.length > 0 ? mergedWarnings : undefined;
 
   return {
     ok: true,
@@ -738,14 +768,16 @@ export function reconcilePlanWithLocalData(
     };
   });
 
-  // Archive removed meal templates instead of deleting so historical mealLogs stay intact
-  for (const localMeal of localMeals) {
-    if (localMeal.id !== undefined && !matchedMealIds.has(localMeal.id)) {
-      mealTemplates.push({
-        ...localMeal,
-        archived: true,
-        updatedAt: nowIso,
-      });
+  // Archive removed meal templates only when meals were returned, so partial pulls never wipe local meals
+  if (plan.mealTemplates.length > 0) {
+    for (const localMeal of localMeals) {
+      if (localMeal.id !== undefined && !matchedMealIds.has(localMeal.id)) {
+        mealTemplates.push({
+          ...localMeal,
+          archived: true,
+          updatedAt: nowIso,
+        });
+      }
     }
   }
 

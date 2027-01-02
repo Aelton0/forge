@@ -25,7 +25,67 @@ export type SheetsPullOutcome =
   | { ok: false; error: string };
 
 let pushInFlight: Promise<SheetsPushOutcome> | null = null;
+let pullInFlight: Promise<SheetsPullOutcome> | null = null;
 let autoPushTimer: number | null = null;
+
+const RETRY_DELAYS_MS = [800, 2000] as const;
+
+function delayMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 20000,
+  maxRetries = 2,
+): Promise<Response> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        ...init,
+        signal: controller.signal,
+      });
+      if (
+        (response.status === 429 || response.status >= 500) &&
+        attempt < maxRetries
+      ) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          return response;
+        }
+        await delayMs(RETRY_DELAYS_MS[attempt] ?? 2000);
+        continue;
+      }
+      return response;
+    } catch (err) {
+      lastError = err;
+      if (
+        attempt >= maxRetries ||
+        (typeof navigator !== 'undefined' && !navigator.onLine)
+      ) {
+        break;
+      }
+      await delayMs(RETRY_DELAYS_MS[attempt] ?? 2000);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  if (lastError instanceof DOMException && lastError.name === 'AbortError') {
+    throw new Error(
+      'Tempo esgotado ao conectar com a planilha. Tente novamente.',
+    );
+  }
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Falha de rede ao conectar com o Google Sheets.');
+}
 
 export function isValidSheetsWebAppUrl(url?: string): boolean {
   if (!url) return false;
@@ -86,7 +146,7 @@ export async function pushToGoogleSheets(): Promise<SheetsPushOutcome> {
       const payload = buildSheetsPushPayload(data, creds.token, pushedAt);
 
       // text/plain avoids CORS preflight on Google Apps Script Web Apps
-      const response = await fetch(creds.url, {
+      const response = await fetchWithRetry(creds.url, {
         method: 'POST',
         headers: {
           'Content-Type': 'text/plain;charset=utf-8',
@@ -145,66 +205,99 @@ export async function pushToGoogleSheets(): Promise<SheetsPushOutcome> {
 }
 
 export async function pullFromGoogleSheets(): Promise<SheetsPullOutcome> {
-  const creds = await readCredentials();
-  if (!creds.ok) {
-    return { ok: false, error: creds.error };
+  if (pullInFlight) {
+    return pullInFlight;
   }
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {
-      ok: false,
-      error: 'Sem conexão com a internet para buscar o plano da planilha.',
-    };
-  }
-
-  try {
-    const requestUrl = new URL(creds.url);
-    requestUrl.searchParams.set('action', 'pull');
-    requestUrl.searchParams.set('token', creds.token);
-
-    const response = await fetch(requestUrl.toString(), {
-      method: 'GET',
-      redirect: 'follow',
-    });
-
-    if (!response.ok) {
-      throw new Error(`Erro HTTP ${response.status} ao ler a planilha.`);
+  pullInFlight = (async (): Promise<SheetsPullOutcome> => {
+    const creds = await readCredentials();
+    if (!creds.ok) {
+      return { ok: false, error: creds.error };
     }
 
-    const rawText = await response.text();
-    let parsedJson: unknown;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return {
+        ok: false,
+        error: 'Sem conexão com a internet para buscar o plano da planilha.',
+      };
+    }
+
     try {
-      parsedJson = JSON.parse(rawText);
-    } catch {
-      throw new Error('A planilha não retornou um JSON válido.');
+      const requestUrl = new URL(creds.url);
+      requestUrl.searchParams.set('action', 'pull');
+      requestUrl.searchParams.set('token', creds.token);
+
+      const response = await fetchWithRetry(requestUrl.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+      });
+
+      if (!response.ok) {
+        throw new Error(`Erro HTTP ${response.status} ao ler a planilha.`);
+      }
+
+      const rawText = await response.text();
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        throw new Error('A planilha não retornou um JSON válido.');
+      }
+
+      const validated = validateSheetsPlanPayload(parsedJson);
+      if (!validated.ok) {
+        throw new Error(validated.error);
+      }
+
+      const applied = await applyPulledPlanToDb(validated.plan);
+      const pulledAt = new Date().toISOString();
+
+      return {
+        ok: true,
+        pulledAt,
+        summaryText: applied.summaryText,
+        extraFieldKeys: applied.extraFieldKeys,
+        hasControlPanel: Boolean(validated.plan.controlPanel),
+        warnings: validated.plan.warnings,
+      };
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Falha ao puxar o plano da planilha.';
+      await saveSheetsSyncConfig({
+        sheetsLastError: message,
+      });
+      return { ok: false, error: message };
+    } finally {
+      pullInFlight = null;
     }
+  })();
 
-    const validated = validateSheetsPlanPayload(parsedJson);
-    if (!validated.ok) {
-      throw new Error(validated.error);
-    }
+  return pullInFlight;
+}
 
-    const applied = await applyPulledPlanToDb(validated.plan);
-    const pulledAt = new Date().toISOString();
-
-    return {
-      ok: true,
-      pulledAt,
-      summaryText: applied.summaryText,
-      extraFieldKeys: applied.extraFieldKeys,
-      hasControlPanel: Boolean(validated.plan.controlPanel),
-      warnings: validated.plan.warnings,
-    };
-  } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : 'Falha ao puxar o plano da planilha.';
-    await saveSheetsSyncConfig({
-      sheetsLastError: message,
-    });
-    return { ok: false, error: message };
+export async function maybeAutoPullFromGoogleSheets(
+  minIntervalMs = 2 * 60 * 60 * 1000,
+): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const meta = await getOrCreateAppMeta();
+  if (
+    !meta.sheetsAutoSyncEnabled ||
+    !isValidSheetsWebAppUrl(meta.sheetsWebAppUrl) ||
+    !meta.sheetsSyncToken?.trim()
+  ) {
+    return;
   }
+
+  if (meta.sheetsLastPullAt) {
+    const lastMs = Date.parse(meta.sheetsLastPullAt);
+    if (Number.isFinite(lastMs) && Date.now() - lastMs < minIntervalMs) {
+      return;
+    }
+  }
+
+  await pullFromGoogleSheets();
 }
 
 export function cancelScheduledAutoPush(): void {

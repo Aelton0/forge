@@ -19,6 +19,7 @@ import { WorkoutsPage } from './pages/WorkoutsPage';
 import {
   cancelScheduledAutoPush,
   isValidSheetsWebAppUrl,
+  maybeAutoPullFromGoogleSheets,
   scheduleAutoPush,
 } from './services/sheetsSync';
 
@@ -291,16 +292,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const hasCreds =
+      isValidSheetsWebAppUrl(appMeta?.sheetsWebAppUrl) &&
+      Boolean(appMeta?.sheetsSyncToken?.trim());
+    const autoSyncEnabled = Boolean(appMeta?.sheetsAutoSyncEnabled);
+
     const canAutoSync =
       isOnline &&
-      Boolean(appMeta?.sheetsAutoSyncEnabled) &&
-      isValidSheetsWebAppUrl(appMeta?.sheetsWebAppUrl) &&
-      Boolean(appMeta?.sheetsSyncToken?.trim()) &&
+      autoSyncEnabled &&
+      hasCreds &&
       Boolean(appMeta?.sheetsSyncDirty) &&
       !activeSession;
 
     if (canAutoSync) {
       scheduleAutoPush(4000);
+    }
+
+    if (isOnline && autoSyncEnabled && hasCreds && !activeSession) {
+      void maybeAutoPullFromGoogleSheets();
     }
 
     const handleResumeSync = () => {
@@ -310,10 +319,12 @@ export default function App() {
         appMeta?.sheetsAutoSyncEnabled &&
         isValidSheetsWebAppUrl(appMeta?.sheetsWebAppUrl) &&
         appMeta?.sheetsSyncToken?.trim() &&
-        appMeta?.sheetsSyncDirty &&
         !activeSessionRef.current
       ) {
-        scheduleAutoPush(1000);
+        if (appMeta?.sheetsSyncDirty) {
+          scheduleAutoPush(1000);
+        }
+        void maybeAutoPullFromGoogleSheets();
       }
     };
 
