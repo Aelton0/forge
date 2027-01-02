@@ -719,6 +719,26 @@ export async function markSheetsSyncDirty(): Promise<void> {
   await db.appMeta.update('default', { sheetsSyncDirty: true });
 }
 
+export async function clearExecutionLogs(): Promise<void> {
+  await db.transaction(
+    'rw',
+    [db.sessions, db.setLogs, db.mealLogs, db.waterLogs, db.appMeta],
+    async () => {
+      await Promise.all([
+        db.sessions.clear(),
+        db.setLogs.clear(),
+        db.mealLogs.clear(),
+        db.waterLogs.clear(),
+      ]);
+      await getOrCreateAppMeta();
+      await db.appMeta.update('default', {
+        sheetsSyncDirty: false,
+        sessionsSinceLastBackup: 0,
+      });
+    },
+  );
+}
+
 export interface PullApplyResult {
   summaryText: string;
   extraFieldKeys: string[];

@@ -1167,3 +1167,82 @@ function parseResumoEMetas_(ss, weekContext, warnings) {
     criteria: criteria,
   };
 }
+
+/**
+ * Limpa apenas registros de execução de teste (sem apagar fórmulas ou planos).
+ * Rode manualmente no editor do Apps Script quando quiser zerar testes.
+ */
+function limparRegistrosDeTeste() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var summary = [];
+
+  var logTabs = ['Forge_Treinos_Log', 'Forge_Dieta_Log'];
+  for (var t = 0; t < logTabs.length; t++) {
+    var logSheet = ss.getSheetByName(logTabs[t]);
+    if (logSheet && logSheet.getLastRow() > 1) {
+      var numRows = logSheet.getLastRow() - 1;
+      var numCols = Math.max(1, logSheet.getLastColumn());
+      logSheet.getRange(2, 1, numRows, numCols).clearContent();
+      summary.push(logTabs[t] + ': ' + numRows + ' linhas limpas');
+    }
+  }
+
+  var cargasSheet = findSheetFlexible_(ss, 'Diário de Cargas', ['cargas'], []);
+  if (cargasSheet) {
+    var cargasValues = cargasSheet.getDataRange().getValues();
+    var weekHeaderRow = -1;
+    var weekCols = [];
+    for (var r = 0; r < Math.min(cargasValues.length, 6); r++) {
+      for (var c = 0; c < cargasValues[r].length; c++) {
+        var m = normExact_(cargasValues[r][c]).match(/^sem\s*(\d+)/);
+        if (m) {
+          weekHeaderRow = r;
+          weekCols.push(c + 1);
+          weekCols.push(c + 2);
+        }
+      }
+      if (weekHeaderRow !== -1) break;
+    }
+
+    var clearedCargas = 0;
+    if (weekHeaderRow !== -1 && weekCols.length > 0) {
+      for (var r2 = weekHeaderRow + 2; r2 < cargasValues.length; r2++) {
+        for (var wc = 0; wc < weekCols.length; wc++) {
+          var col1 = weekCols[wc];
+          var cell = cargasSheet.getRange(r2 + 1, col1);
+          if (!cell.getFormula() && String(cell.getValue() || '').trim() !== '') {
+            cell.clearContent();
+            clearedCargas++;
+          }
+        }
+      }
+    }
+    summary.push('Diário de Cargas: ' + clearedCargas + ' células limpas');
+  }
+
+  var weekContext = detectCurrentWeekContext_(ss);
+  var acompSheet = findSheetFlexible_(ss, 'Acompanhamento', ['acompanhamento'], []);
+  if (acompSheet && weekContext.weeks) {
+    var clearedAcomp = 0;
+    for (var w = 0; w < weekContext.weeks.length; w++) {
+      var info = weekContext.weeks[w];
+      if (weekContext.colDieta !== -1) {
+        var cDieta = acompSheet.getRange(info.rowIdx1Based, weekContext.colDieta + 1);
+        if (!cDieta.getFormula() && String(cDieta.getValue() || '').trim() !== '') {
+          cDieta.clearContent();
+          clearedAcomp++;
+        }
+      }
+      if (weekContext.colTreino !== -1) {
+        var cTreino = acompSheet.getRange(info.rowIdx1Based, weekContext.colTreino + 1);
+        if (!cTreino.getFormula() && String(cTreino.getValue() || '').trim() !== '') {
+          cTreino.clearContent();
+          clearedAcomp++;
+        }
+      }
+    }
+    summary.push('Acompanhamento: ' + clearedAcomp + ' células limpas');
+  }
+
+  Logger.log('Limpeza concluída: ' + summary.join(' | '));
+}

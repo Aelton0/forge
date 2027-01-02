@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ForgeLogoMark } from '../components/ForgeIcons';
 import {
+  clearExecutionLogs,
   db,
   exportAllBackupData,
   markBackupCompleted,
@@ -65,6 +66,10 @@ export function SettingsPage({
   const [updateCheckStatus, setUpdateCheckStatus] = useState<
     UpdateCheckResult | 'checking' | null
   >(null);
+
+  const [confirmClearLogs, setConfirmClearLogs] = useState(false);
+  const [clearingLogs, setClearingLogs] = useState(false);
+  const [clearLogsDone, setClearLogsDone] = useState(false);
 
   const [sheetsUrlInput, setSheetsUrlInput] = useState('');
   const [sheetsTokenInput, setSheetsTokenInput] = useState('');
@@ -277,6 +282,18 @@ export function SettingsPage({
     }
   }
 
+  async function handleConfirmClearLogs() {
+    if (clearingLogs || hasActiveSession) return;
+    setClearingLogs(true);
+    try {
+      await clearExecutionLogs();
+      setConfirmClearLogs(false);
+      setClearLogsDone(true);
+    } finally {
+      setClearingLogs(false);
+    }
+  }
+
   async function handleCheckUpdate() {
     setUpdateCheckStatus('checking');
     try {
@@ -478,6 +495,52 @@ export function SettingsPage({
             Solicitar armazenamento persistente
           </button>
         )}
+
+        <div className="mt-4 border-t border-white/10 pt-3.5">
+          {!confirmClearLogs ? (
+            <button
+              type="button"
+              disabled={hasActiveSession}
+              onClick={() => {
+                setConfirmClearLogs(true);
+                setClearLogsDone(false);
+              }}
+              className="min-h-[44px] w-full rounded-full border border-[var(--danger)]/40 bg-[var(--danger)]/10 text-xs font-semibold text-[var(--danger)] disabled:opacity-40"
+            >
+              Limpar registros de execução
+            </button>
+          ) : (
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--danger)]/35 bg-[var(--danger)]/10 p-3 text-xs">
+              <p className="m-0 leading-relaxed text-[var(--text-secondary)]">
+                Isso apaga apenas treinos feitos, séries, refeições consumidas e
+                água. Seu plano, URL e token da planilha serão mantidos.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearLogs(false)}
+                  className="min-h-[42px] rounded-full border border-white/20 text-xs font-semibold text-white/80"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={clearingLogs || hasActiveSession}
+                  onClick={() => void handleConfirmClearLogs()}
+                  className="min-h-[42px] rounded-full border border-[var(--danger)]/60 bg-[var(--danger)]/20 text-xs font-semibold text-[var(--danger)] disabled:opacity-40"
+                >
+                  {clearingLogs ? 'Limpando...' : 'Confirmar limpeza'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {clearLogsDone && (
+            <p className="mt-2.5 mb-0 text-xs font-medium text-[#9EE838]">
+              Registros de execução limpos. Plano e configuração mantidos.
+            </p>
+          )}
+        </div>
       </section>
 
       <section data-gl-glass="card" className="frosted-card p-[18px]">
