@@ -15,6 +15,11 @@ import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { WorkoutsPage } from './pages/WorkoutsPage';
+import {
+  cancelScheduledAutoPush,
+  isValidSheetsWebAppUrl,
+  scheduleAutoPush,
+} from './services/sheetsSync';
 
 type WorkoutSubTab = 'dashboard' | 'exercises' | 'history';
 
@@ -283,6 +288,49 @@ export default function App() {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    const canAutoSync =
+      isOnline &&
+      Boolean(appMeta?.sheetsAutoSyncEnabled) &&
+      isValidSheetsWebAppUrl(appMeta?.sheetsWebAppUrl) &&
+      Boolean(appMeta?.sheetsSyncToken?.trim()) &&
+      Boolean(appMeta?.sheetsSyncDirty) &&
+      !activeSession;
+
+    if (canAutoSync) {
+      scheduleAutoPush(4000);
+    }
+
+    const handleResumeSync = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        navigator.onLine &&
+        appMeta?.sheetsAutoSyncEnabled &&
+        isValidSheetsWebAppUrl(appMeta?.sheetsWebAppUrl) &&
+        appMeta?.sheetsSyncToken?.trim() &&
+        appMeta?.sheetsSyncDirty &&
+        !activeSessionRef.current
+      ) {
+        scheduleAutoPush(1000);
+      }
+    };
+
+    window.addEventListener('online', handleResumeSync);
+    document.addEventListener('visibilitychange', handleResumeSync);
+    return () => {
+      cancelScheduledAutoPush();
+      window.removeEventListener('online', handleResumeSync);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+    };
+  }, [
+    isOnline,
+    appMeta?.sheetsAutoSyncEnabled,
+    appMeta?.sheetsWebAppUrl,
+    appMeta?.sheetsSyncToken,
+    appMeta?.sheetsSyncDirty,
+    activeSession,
+  ]);
 
   async function handleStartWorkout(tpl: WorkoutTemplate) {
     const sessionId = await startSessionFromTemplate(tpl);

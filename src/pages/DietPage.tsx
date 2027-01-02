@@ -571,6 +571,18 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                           {tpl.proteinG}g
                         </span>
                       </div>
+                      {tpl.extraFields && Object.keys(tpl.extraFields).length > 0 && (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {Object.entries(tpl.extraFields).map(([key, val]) => (
+                            <span
+                              key={key}
+                              className="rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                            >
+                              <strong className="text-white">{key}:</strong> {val}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <button
@@ -791,6 +803,18 @@ export function DietPage({ subTab, onSelectSubTab }: DietPageProps) {
                         <MiniProteinIcon /> {tpl.proteinG}g
                       </span>
                     </div>
+                    {tpl.extraFields && Object.keys(tpl.extraFields).length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {Object.entries(tpl.extraFields).map(([key, val]) => (
+                          <span
+                            key={key}
+                            className="rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                          >
+                            <strong className="text-white">{key}:</strong> {val}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <svg

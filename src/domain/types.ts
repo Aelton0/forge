@@ -24,6 +24,7 @@ export interface Exercise {
   defaultRir?: string;
   tempo?: string;
   executionNotes?: string;
+  extraFields?: Record<string, string>;
   archived: boolean;
   createdAt: string;
   updatedAt: string;
@@ -38,6 +39,7 @@ export interface WorkoutItem {
   targetRepRange?: string;
   targetRir?: string;
   notes?: string;
+  extraFields?: Record<string, string>;
 }
 
 export interface WorkoutTemplate {
@@ -45,6 +47,7 @@ export interface WorkoutTemplate {
   name: string;
   modality: Modality;
   items: WorkoutItem[];
+  extraFields?: Record<string, string>;
   createdAt: string;
   updatedAt: string;
 }
@@ -85,6 +88,14 @@ export interface AppMeta {
   lastBackupAt?: string;
   sessionsSinceLastBackup: number;
   storagePersisted?: boolean;
+  sheetsWebAppUrl?: string;
+  sheetsSyncToken?: string;
+  sheetsAutoSyncEnabled?: boolean;
+  sheetsLastPushAt?: string;
+  sheetsLastPullAt?: string;
+  sheetsSyncDirty?: boolean;
+  sheetsLastError?: string;
+  sheetsLastPullSummary?: string;
 }
 
 // Tabelas reservadas para v2+ (sem alterar tabelas da v1)
@@ -104,6 +115,7 @@ export interface DietGoals {
   fatTargetG: number;
   proteinTargetG: number;
   waterTargetMl?: number;
+  extraFields?: Record<string, string>;
   updatedAt: string;
 }
 
@@ -122,6 +134,7 @@ export interface MealTemplate {
   fatG: number;
   proteinG: number;
   order: number;
+  extraFields?: Record<string, string>;
   archived: boolean;
   createdAt: string;
   updatedAt: string;

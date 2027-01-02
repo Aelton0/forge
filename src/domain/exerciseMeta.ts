@@ -182,6 +182,7 @@ export interface ResolvedPrescription {
   tempo?: string;
   executionNotes?: string;
   workoutNotes?: string;
+  extraFields: Record<string, string>;
   restSec: number;
   loadStepKg: number;
 }
@@ -222,6 +223,18 @@ export function resolveExercisePrescription(
   const restSec = item?.restSec ?? exercise?.defaultRestSec ?? 90;
   const loadStepKg = exercise?.defaultLoadStepKg ?? 2.5;
 
+  const extraFields: Record<string, string> = {};
+  for (const source of [exercise?.extraFields, item?.extraFields]) {
+    if (!source) continue;
+    for (const [rawKey, rawVal] of Object.entries(source)) {
+      const key = rawKey.trim();
+      const val = typeof rawVal === 'string' ? rawVal.trim() : '';
+      if (key && val) {
+        extraFields[key] = val;
+      }
+    }
+  }
+
   return {
     technique,
     techniqueLabel: techniqueInfo.label,
@@ -238,6 +251,7 @@ export function resolveExercisePrescription(
     tempo,
     executionNotes,
     workoutNotes,
+    extraFields,
     restSec,
     loadStepKg,
   };

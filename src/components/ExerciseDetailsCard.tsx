@@ -11,6 +11,7 @@ export function ExerciseDetailsCard({
   onEditDetails,
   compact = false,
 }: ExerciseDetailsCardProps) {
+  const extraEntries = Object.entries(prescription.extraFields);
   const hasAnyMeta = Boolean(
     prescription.muscleGroupLabel ||
       prescription.secondaryMuscleLabels.length > 0 ||
@@ -20,7 +21,8 @@ export function ExerciseDetailsCard({
       prescription.targetRir ||
       prescription.tempo ||
       prescription.executionNotes ||
-      prescription.workoutNotes,
+      prescription.workoutNotes ||
+      extraEntries.length > 0,
   );
 
   if (!hasAnyMeta) {
@@ -123,6 +125,25 @@ export function ExerciseDetailsCard({
           <p className="mt-1 mb-0 text-[12px] leading-relaxed whitespace-pre-line text-white">
             {prescription.workoutNotes}
           </p>
+        </div>
+      )}
+
+      {extraEntries.length > 0 && (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+          <div className="text-[10px] font-semibold tracking-[0.06em] text-[var(--text-muted)] uppercase">
+            Campos extras do plano
+          </div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {extraEntries.map(([key, value]) => (
+              <span
+                key={key}
+                className="rounded-xl border border-white/10 bg-black/25 px-2.5 py-1 text-[11px] text-[var(--text-secondary)]"
+              >
+                <strong className="font-semibold text-white">{key}:</strong>{' '}
+                {value}
+              </span>
+            ))}
+          </div>
         </div>
       )}
     </div>

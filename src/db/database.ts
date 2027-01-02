@@ -1,6 +1,11 @@
 import Dexie, { type Table } from 'dexie';
 import type { ForgeBackupData } from '../domain/backup';
 import { parseInitialRepsFromRange } from '../domain/exerciseMeta';
+import {
+  normalizeExactKey,
+  reconcilePlanWithLocalData,
+  type SheetsPlanPayload,
+} from '../domain/sheetsSyncLogic';
 import type {
   AppMeta,
   DietGoals,
@@ -136,6 +141,7 @@ export async function createExercise(input: ExerciseWriteInput): Promise<number>
     updatedAt: now,
   });
   void requestPersistentStorage();
+  void markSheetsSyncDirty();
   return id;
 }
 
@@ -161,6 +167,7 @@ export async function updateExercise(
     updatedAt: new Date().toISOString(),
   });
   void requestPersistentStorage();
+  void markSheetsSyncDirty();
 }
 
 export async function archiveExercise(id: number): Promise<void> {
@@ -168,6 +175,7 @@ export async function archiveExercise(id: number): Promise<void> {
     archived: true,
     updatedAt: new Date().toISOString(),
   });
+  void markSheetsSyncDirty();
 }
 
 export async function createWorkoutTemplate(input: {
@@ -183,6 +191,7 @@ export async function createWorkoutTemplate(input: {
     updatedAt: now,
   });
   void requestPersistentStorage();
+  void markSheetsSyncDirty();
   return id;
 }
 
@@ -199,10 +208,12 @@ export async function updateWorkoutTemplate(
     updatedAt: new Date().toISOString(),
   });
   void requestPersistentStorage();
+  void markSheetsSyncDirty();
 }
 
 export async function deleteWorkoutTemplate(id: number): Promise<void> {
   await db.workoutTemplates.delete(id);
+  void markSheetsSyncDirty();
 }
 
 export async function saveWakeLockPreference(enabled: boolean): Promise<void> {
@@ -301,8 +312,8 @@ export async function confirmSetLog(input: {
   const restEndsAt =
     input.restSec > 0 ? nowMs + input.restSec * 1000 : undefined;
 
-  return db.transaction('rw', db.setLogs, db.sessions, async () => {
-    const id = await db.setLogs.add({
+  const id = await db.transaction('rw', db.setLogs, db.sessions, async () => {
+    const insertedId = await db.setLogs.add({
       sessionId: input.sessionId,
       exerciseId: input.exerciseId,
       setIndex: input.setIndex,
@@ -319,15 +330,17 @@ export async function confirmSetLog(input: {
       restDurationSec: input.restSec > 0 ? input.restSec : undefined,
     });
 
-    return id;
+    return insertedId;
   });
+  void markSheetsSyncDirty();
+  return id;
 }
 
 export async function undoLastSetLog(
   sessionId: number,
   exerciseId: number
 ): Promise<SetLog | null> {
-  return db.transaction('rw', db.setLogs, db.sessions, async () => {
+  const last = await db.transaction('rw', db.setLogs, db.sessions, async () => {
     const logs = await db.setLogs
       .where('sessionId')
       .equals(sessionId)
@@ -336,22 +349,26 @@ export async function undoLastSetLog(
       .filter((log) => log.exerciseId === exerciseId && !log.undoneAt)
       .sort((a, b) => b.setIndex - a.setIndex);
 
-    const last = activeForExercise[0];
-    if (!last?.id) return null;
+    const candidate = activeForExercise[0];
+    if (!candidate?.id) return null;
 
-    await db.setLogs.update(last.id, {
+    await db.setLogs.update(candidate.id, {
       undoneAt: new Date().toISOString(),
     });
 
     await db.sessions.update(sessionId, {
-      draftLoadKg: last.loadKg ?? 0,
-      draftReps: last.reps ?? 8,
+      draftLoadKg: candidate.loadKg ?? 0,
+      draftReps: candidate.reps ?? 8,
       restEndsAt: undefined,
       restDurationSec: undefined,
     });
 
-    return last;
+    return candidate;
   });
+  if (last) {
+    void markSheetsSyncDirty();
+  }
+  return last;
 }
 
 export async function finishSession(sessionId: number): Promise<void> {
@@ -365,6 +382,7 @@ export async function finishSession(sessionId: number): Promise<void> {
     const meta = await getOrCreateAppMeta();
     await db.appMeta.update('default', {
       sessionsSinceLastBackup: (meta.sessionsSinceLastBackup ?? 0) + 1,
+      sheetsSyncDirty: true,
     });
   });
 }
@@ -416,22 +434,25 @@ export async function saveDietGoals(input: {
     ),
     updatedAt: new Date().toISOString(),
   });
+  void markSheetsSyncDirty();
 }
 
 export async function adjustWaterForDate(
   dateKey: string,
   deltaMl: number
 ): Promise<number> {
-  return db.transaction('rw', db.waterLogs, async () => {
+  const nextMl = await db.transaction('rw', db.waterLogs, async () => {
     const existing = await db.waterLogs.get(dateKey);
-    const nextMl = Math.max(0, Math.round((existing?.amountMl ?? 0) + deltaMl));
+    const updatedMl = Math.max(0, Math.round((existing?.amountMl ?? 0) + deltaMl));
     await db.waterLogs.put({
       date: dateKey,
-      amountMl: nextMl,
+      amountMl: updatedMl,
       updatedAt: new Date().toISOString(),
     });
-    return nextMl;
+    return updatedMl;
   });
+  void markSheetsSyncDirty();
+  return nextMl;
 }
 
 export async function createMealTemplate(input: {
@@ -445,7 +466,7 @@ export async function createMealTemplate(input: {
   const now = new Date().toISOString();
   const count = await db.mealTemplates.count();
   const time = input.scheduledTime?.trim() || undefined;
-  return db.mealTemplates.add({
+  const id = await db.mealTemplates.add({
     name: input.name.trim(),
     scheduledTime: time,
     kcal: Math.max(0, Math.round(input.kcal)),
@@ -457,6 +478,8 @@ export async function createMealTemplate(input: {
     createdAt: now,
     updatedAt: now,
   });
+  void markSheetsSyncDirty();
+  return id;
 }
 
 export async function updateMealTemplate(
@@ -480,6 +503,7 @@ export async function updateMealTemplate(
     proteinG: Math.max(0, Math.round(input.proteinG)),
     updatedAt: new Date().toISOString(),
   });
+  void markSheetsSyncDirty();
 }
 
 export async function archiveMealTemplate(id: number): Promise<void> {
@@ -487,6 +511,7 @@ export async function archiveMealTemplate(id: number): Promise<void> {
     archived: true,
     updatedAt: new Date().toISOString(),
   });
+  void markSheetsSyncDirty();
 }
 
 export async function togglePlannedMealForDate(
@@ -496,7 +521,7 @@ export async function togglePlannedMealForDate(
   if (template.id === undefined) return 'unlogged';
   const templateId = template.id;
 
-  return db.transaction('rw', db.mealLogs, async () => {
+  const outcome = await db.transaction('rw', db.mealLogs, async () => {
     const existing = await db.mealLogs
       .where('date')
       .equals(dateKey)
@@ -505,7 +530,7 @@ export async function togglePlannedMealForDate(
 
     if (existing?.id !== undefined) {
       await db.mealLogs.delete(existing.id);
-      return 'unlogged';
+      return 'unlogged' as const;
     }
 
     await db.mealLogs.add({
@@ -519,8 +544,10 @@ export async function togglePlannedMealForDate(
       proteinG: template.proteinG,
       consumedAt: new Date().toISOString(),
     });
-    return 'logged';
+    return 'logged' as const;
   });
+  void markSheetsSyncDirty();
+  return outcome;
 }
 
 export async function logQuickMeal(input: {
@@ -531,7 +558,7 @@ export async function logQuickMeal(input: {
   fatG: number;
   proteinG: number;
 }): Promise<number> {
-  return db.mealLogs.add({
+  const id = await db.mealLogs.add({
     date: input.date,
     name: input.name.trim(),
     kcal: Math.max(0, Math.round(input.kcal)),
@@ -540,10 +567,13 @@ export async function logQuickMeal(input: {
     proteinG: Math.max(0, Math.round(input.proteinG)),
     consumedAt: new Date().toISOString(),
   });
+  void markSheetsSyncDirty();
+  return id;
 }
 
 export async function deleteMealLog(id: number): Promise<void> {
   await db.mealLogs.delete(id);
+  void markSheetsSyncDirty();
 }
 
 export async function exportAllBackupData(): Promise<ForgeBackupData> {
@@ -661,6 +691,147 @@ export async function replaceAllDataFromBackup(
         ...meta,
         sessionsSinceLastBackup: 0,
       });
+    },
+  );
+}
+
+export async function saveSheetsSyncConfig(
+  patch: Partial<
+    Pick<
+      AppMeta,
+      | 'sheetsWebAppUrl'
+      | 'sheetsSyncToken'
+      | 'sheetsAutoSyncEnabled'
+      | 'sheetsLastPushAt'
+      | 'sheetsLastPullAt'
+      | 'sheetsSyncDirty'
+      | 'sheetsLastError'
+      | 'sheetsLastPullSummary'
+    >
+  >,
+): Promise<void> {
+  await getOrCreateAppMeta();
+  await db.appMeta.update('default', patch);
+}
+
+export async function markSheetsSyncDirty(): Promise<void> {
+  await getOrCreateAppMeta();
+  await db.appMeta.update('default', { sheetsSyncDirty: true });
+}
+
+export interface PullApplyResult {
+  summaryText: string;
+  extraFieldKeys: string[];
+}
+
+export async function applyPulledPlanToDb(
+  plan: SheetsPlanPayload,
+): Promise<PullApplyResult> {
+  const nowIso = new Date().toISOString();
+
+  return db.transaction(
+    'rw',
+    [
+      db.exercises,
+      db.workoutTemplates,
+      db.dietGoals,
+      db.mealTemplates,
+      db.appMeta,
+    ],
+    async () => {
+      const [exercises, workoutTemplates, dietGoals, mealTemplates] =
+        await Promise.all([
+          db.exercises.toArray(),
+          db.workoutTemplates.toArray(),
+          db.dietGoals.get('default'),
+          db.mealTemplates.toArray(),
+        ]);
+
+      const reconciled = reconcilePlanWithLocalData(
+        plan,
+        {
+          exercises,
+          workoutTemplates,
+          sessions: [],
+          setLogs: [],
+          dietGoals: dietGoals ?? null,
+          mealTemplates,
+        },
+        nowIso,
+      );
+
+      const idByMatchKey = new Map<string, number>();
+      for (const ex of reconciled.exercises) {
+        if (ex.id !== undefined) {
+          await db.exercises.put(ex);
+          idByMatchKey.set(`id:${ex.id}`, ex.id);
+        } else {
+          const newId = await db.exercises.add(ex);
+          idByMatchKey.set(`exact:${normalizeExactKey(ex.name)}`, newId);
+        }
+      }
+
+      for (const tpl of reconciled.workoutTemplates) {
+        const resolvedItems: WorkoutItem[] = tpl.items.map((item) => {
+          const resolvedId =
+            item.exerciseId ?? idByMatchKey.get(item.exerciseMatchKey);
+          if (resolvedId === undefined) {
+            throw new Error(
+              `Não foi possível resolver o exercício "${item.exerciseMatchKey}".`,
+            );
+          }
+          return {
+            exerciseId: resolvedId,
+            targetSets: item.targetSets,
+            restSec: item.restSec,
+            technique: item.technique,
+            targetRepRange: item.targetRepRange,
+            targetRir: item.targetRir,
+            notes: item.notes,
+            extraFields: item.extraFields,
+          };
+        });
+
+        const templateToSave: WorkoutTemplate = {
+          id: tpl.id,
+          name: tpl.name,
+          modality: tpl.modality,
+          items: resolvedItems,
+          extraFields: tpl.extraFields,
+          createdAt: tpl.createdAt,
+          updatedAt: tpl.updatedAt,
+        };
+
+        if (templateToSave.id !== undefined) {
+          await db.workoutTemplates.put(templateToSave);
+        } else {
+          await db.workoutTemplates.add(templateToSave);
+        }
+      }
+
+      if (reconciled.dietGoals) {
+        await db.dietGoals.put(reconciled.dietGoals);
+      }
+
+      for (const meal of reconciled.mealTemplates) {
+        if (meal.id !== undefined) {
+          await db.mealTemplates.put(meal);
+        } else {
+          await db.mealTemplates.add(meal);
+        }
+      }
+
+      await getOrCreateAppMeta();
+      await db.appMeta.update('default', {
+        sheetsLastPullAt: nowIso,
+        sheetsLastPullSummary: reconciled.summaryText,
+        sheetsLastError: undefined,
+      });
+
+      return {
+        summaryText: reconciled.summaryText,
+        extraFieldKeys: reconciled.extraFieldKeys,
+      };
     },
   );
 }

@@ -70,6 +70,12 @@ function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string';
 }
 
+function isOptionalExtraFields(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isRecord(value)) return false;
+  return Object.values(value).every((v) => typeof v === 'string');
+}
+
 function isValidExercise(item: unknown): item is Exercise {
   if (!isRecord(item)) return false;
   if (
@@ -96,7 +102,8 @@ function isValidExercise(item: unknown): item is Exercise {
     isOptionalString(item.defaultRepRange) &&
     isOptionalString(item.defaultRir) &&
     isOptionalString(item.tempo) &&
-    isOptionalString(item.executionNotes)
+    isOptionalString(item.executionNotes) &&
+    isOptionalExtraFields(item.extraFields)
   );
 }
 
@@ -106,7 +113,8 @@ function isValidWorkoutTemplate(item: unknown): item is WorkoutTemplate {
     typeof item.name !== 'string' ||
     item.name.trim().length === 0 ||
     typeof item.modality !== 'string' ||
-    !Array.isArray(item.items)
+    !Array.isArray(item.items) ||
+    !isOptionalExtraFields(item.extraFields)
   ) {
     return false;
   }
@@ -123,7 +131,8 @@ function isValidWorkoutTemplate(item: unknown): item is WorkoutTemplate {
       isOptionalString(entry.technique) &&
       isOptionalString(entry.targetRepRange) &&
       isOptionalString(entry.targetRir) &&
-      isOptionalString(entry.notes),
+      isOptionalString(entry.notes) &&
+      isOptionalExtraFields(entry.extraFields),
   );
 }
 
@@ -164,7 +173,8 @@ function isValidDietGoals(item: unknown): item is DietGoals {
     item.fatTargetG >= 0 &&
     typeof item.proteinTargetG === 'number' &&
     Number.isFinite(item.proteinTargetG) &&
-    item.proteinTargetG >= 0
+    item.proteinTargetG >= 0 &&
+    isOptionalExtraFields(item.extraFields)
   );
 }
 
@@ -186,7 +196,8 @@ function isValidMealTemplate(item: unknown): item is MealTemplate {
     Number.isFinite(item.proteinG) &&
     item.proteinG >= 0 &&
     typeof item.order === 'number' &&
-    typeof item.archived === 'boolean'
+    typeof item.archived === 'boolean' &&
+    isOptionalExtraFields(item.extraFields)
   );
 }
 
