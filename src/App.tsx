@@ -10,6 +10,7 @@ import { evaluateBackupReminder } from './domain/backup';
 import type { WorkoutTemplate } from './domain/types';
 import { useWakeLock } from './hooks/useWakeLock';
 import { ActiveWorkoutPage } from './pages/ActiveWorkoutPage';
+import { ControlPanelPage } from './pages/ControlPanelPage';
 import { DietPage, type DietSubTab } from './pages/DietPage';
 import { ExercisesPage } from './pages/ExercisesPage';
 import { HistoryPage } from './pages/HistoryPage';
@@ -482,7 +483,19 @@ export default function App() {
             key={`${module}-${workoutSubTab}-${dietSubTab}`}
             className="view-enter"
           >
-            {module === 'workouts' && workoutSubTab === 'dashboard' && (
+            {module === 'panel' && (
+            <ControlPanelPage
+              hasActiveSession={Boolean(activeSession)}
+              onGoToSettings={() =>
+                navigate({
+                  ...navRef.current,
+                  module: 'settings',
+                  inWorkoutView: false,
+                })
+              }
+            />
+          )}
+          {module === 'workouts' && workoutSubTab === 'dashboard' && (
             <WorkoutsPage
               onGoToExercises={() =>
                 navigate({

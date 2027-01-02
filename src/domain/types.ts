@@ -81,6 +81,42 @@ export interface SetLog {
   undoneAt?: string;
 }
 
+export interface ControlPanelMetricItem {
+  label: string;
+  value: string;
+}
+
+export interface ControlPanelSection {
+  title: string;
+  items: ControlPanelMetricItem[];
+}
+
+export interface ControlPanelRoutineDay {
+  day: string;
+  workout: string;
+  suggestedTime?: string;
+  preWorkoutMeal?: string;
+  notes?: string;
+  extraFields?: Record<string, string>;
+}
+
+export interface ControlPanelCriterion {
+  label: string;
+  description: string;
+}
+
+export interface ControlPanelSnapshot {
+  title?: string;
+  subtitle?: string;
+  currentWeek?: number;
+  currentPhase?: string;
+  cycleStartDate?: string;
+  sections: ControlPanelSection[];
+  weeklyRoutine: ControlPanelRoutineDay[];
+  criteria: ControlPanelCriterion[];
+  syncedAt: string;
+}
+
 export interface AppMeta {
   id: 'default';
   theme: ThemeMode;
@@ -96,6 +132,7 @@ export interface AppMeta {
   sheetsSyncDirty?: boolean;
   sheetsLastError?: string;
   sheetsLastPullSummary?: string;
+  controlPanel?: ControlPanelSnapshot;
 }
 
 // Tabelas reservadas para v2+ (sem alterar tabelas da v1)

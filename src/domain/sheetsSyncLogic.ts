@@ -1,6 +1,10 @@
 import type { ForgeBackupData } from './backup';
 import { toLocalDateKey } from './dietLogic';
 import type {
+  ControlPanelCriterion,
+  ControlPanelRoutineDay,
+  ControlPanelSection,
+  ControlPanelSnapshot,
   DietGoals,
   EquipmentType,
   Exercise,
@@ -56,6 +60,8 @@ export interface SheetsMealPlan {
   extraFields?: Record<string, string>;
 }
 
+export type SheetsControlPanelPlan = Omit<ControlPanelSnapshot, 'syncedAt'>;
+
 export interface SheetsPlanPayload {
   ok: true;
   version: number;
@@ -66,6 +72,7 @@ export interface SheetsPlanPayload {
   workouts: SheetsWorkoutPlan[];
   dietGoals?: SheetsDietGoalsPlan | null;
   mealTemplates: SheetsMealPlan[];
+  controlPanel?: SheetsControlPanelPlan | null;
   warnings?: string[];
 }
 
@@ -105,6 +112,7 @@ export interface ReconcilePlanResult {
   workoutTemplates: ReconciledWorkoutTemplate[];
   dietGoals: DietGoals | null;
   mealTemplates: MealTemplate[];
+  controlPanel: ControlPanelSnapshot | null;
   extraFieldKeys: string[];
   summaryText: string;
 }
@@ -355,6 +363,80 @@ function validateMeal(raw: unknown, fallbackOrder: number): SheetsMealPlan | nul
   };
 }
 
+function validateControlPanel(raw: unknown): SheetsControlPanelPlan | null {
+  if (!isRecord(raw)) return null;
+
+  const sections: ControlPanelSection[] = [];
+  if (Array.isArray(raw.sections)) {
+    for (const sec of raw.sections) {
+      if (!isRecord(sec)) continue;
+      const title = asOptionalCleanString(sec.title);
+      if (!title || !Array.isArray(sec.items)) continue;
+      const items = sec.items
+        .filter((it): it is Record<string, unknown> => isRecord(it))
+        .map((it) => ({
+          label: asOptionalCleanString(it.label) ?? '',
+          value: asOptionalCleanString(it.value) ?? '—',
+        }))
+        .filter((it) => it.label.length > 0);
+      if (items.length > 0) {
+        sections.push({ title, items });
+      }
+    }
+  }
+
+  const weeklyRoutine: ControlPanelRoutineDay[] = [];
+  if (Array.isArray(raw.weeklyRoutine)) {
+    for (const row of raw.weeklyRoutine) {
+      if (!isRecord(row)) continue;
+      const day = asOptionalCleanString(row.day);
+      const workout = asOptionalCleanString(row.workout);
+      if (!day || !workout) continue;
+      weeklyRoutine.push({
+        day,
+        workout,
+        suggestedTime: asOptionalCleanString(row.suggestedTime),
+        preWorkoutMeal: asOptionalCleanString(row.preWorkoutMeal),
+        notes: asOptionalCleanString(row.notes),
+        extraFields: sanitizeExtraFields(row.extraFields),
+      });
+    }
+  }
+
+  const criteria: ControlPanelCriterion[] = [];
+  if (Array.isArray(raw.criteria)) {
+    for (const crit of raw.criteria) {
+      if (!isRecord(crit)) continue;
+      const label = asOptionalCleanString(crit.label);
+      const description = asOptionalCleanString(crit.description);
+      if (!label || !description) continue;
+      criteria.push({ label, description });
+    }
+  }
+
+  if (
+    sections.length === 0 &&
+    weeklyRoutine.length === 0 &&
+    criteria.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    title: asOptionalCleanString(raw.title),
+    subtitle: asOptionalCleanString(raw.subtitle),
+    currentWeek:
+      typeof raw.currentWeek === 'number' && Number.isFinite(raw.currentWeek)
+        ? raw.currentWeek
+        : undefined,
+    currentPhase: asOptionalCleanString(raw.currentPhase),
+    cycleStartDate: asOptionalCleanString(raw.cycleStartDate),
+    sections,
+    weeklyRoutine,
+    criteria,
+  };
+}
+
 export function validateSheetsPlanPayload(
   raw: unknown,
 ): { ok: true; plan: SheetsPlanPayload } | { ok: false; error: string } {
@@ -413,14 +495,20 @@ export function validateSheetsPlanPayload(
     }
   }
 
+  let controlPanel: SheetsControlPanelPlan | null = null;
+  if (raw.controlPanel !== undefined && raw.controlPanel !== null) {
+    controlPanel = validateControlPanel(raw.controlPanel);
+  }
+
   if (
     workouts.length === 0 &&
     dietGoals === null &&
-    mealTemplates.length === 0
+    mealTemplates.length === 0 &&
+    controlPanel === null
   ) {
     return {
       ok: false,
-      error: 'Nenhum treino, meta ou refeição válido encontrado na planilha.',
+      error: 'Nenhum treino, meta, refeição ou painel válido encontrado na planilha.',
     };
   }
 
@@ -444,6 +532,7 @@ export function validateSheetsPlanPayload(
       workouts,
       dietGoals,
       mealTemplates,
+      controlPanel,
       warnings,
     },
   };
@@ -652,6 +741,19 @@ export function reconcilePlanWithLocalData(
   }
 
   const exercises = Array.from(exerciseByMatchKey.values());
+  let controlPanel: ControlPanelSnapshot | null = null;
+  if (plan.controlPanel) {
+    for (const dayRow of plan.controlPanel.weeklyRoutine) {
+      collectKeys(extraKeySet, dayRow.extraFields);
+    }
+    controlPanel = {
+      ...plan.controlPanel,
+      currentWeek: plan.controlPanel.currentWeek ?? plan.currentWeek,
+      currentPhase: plan.controlPanel.currentPhase ?? plan.currentPhase,
+      cycleStartDate: plan.controlPanel.cycleStartDate ?? plan.cycleStartDate,
+      syncedAt: nowIso,
+    };
+  }
   const extraFieldKeys = Array.from(extraKeySet).sort((a, b) =>
     a.localeCompare(b, 'pt-BR'),
   );
@@ -670,6 +772,7 @@ export function reconcilePlanWithLocalData(
     workoutTemplates,
     dietGoals,
     mealTemplates,
+    controlPanel,
     extraFieldKeys,
     summaryText: summaryParts.join(' · '),
   };

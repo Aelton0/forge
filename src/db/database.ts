@@ -826,6 +826,9 @@ export async function applyPulledPlanToDb(
         sheetsLastPullAt: nowIso,
         sheetsLastPullSummary: reconciled.summaryText,
         sheetsLastError: undefined,
+        ...(reconciled.controlPanel
+          ? { controlPanel: reconciled.controlPanel }
+          : {}),
       });
 
       return {

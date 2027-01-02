@@ -57,6 +57,7 @@ function doGet(e) {
     var weekContext = detectCurrentWeekContext_(ss);
     var workouts = parseTreinoSemanal_(ss, weekContext);
     var diet = parseDietaEMacros_(ss);
+    var controlPanel = parseResumoEMetas_(ss, weekContext);
 
     return jsonResponse_({
       ok: true,
@@ -68,6 +69,7 @@ function doGet(e) {
       workouts: workouts,
       dietGoals: diet.dietGoals,
       mealTemplates: diet.mealTemplates,
+      controlPanel: controlPanel,
       warnings: diet.warnings.concat(weekContext.warnings),
     });
   } catch (err) {
@@ -747,4 +749,192 @@ function writeEstadoAtualTab_(ss, data, pushedAt) {
     ['Chave', 'Valor', 'Detalhe 1', 'Detalhe 2'],
     rows,
   );
+}
+
+function parseResumoEMetas_(ss, weekContext) {
+  var sheet = ss.getSheetByName('Resumo & Metas');
+  if (!sheet) return null;
+
+  var values = sheet.getDisplayValues();
+  var title = '';
+  var subtitle = '';
+
+  for (var r = 0; r < Math.min(values.length, 6); r++) {
+    var line = values[r]
+      .map(function (c) {
+        return String(c || '').trim();
+      })
+      .filter(Boolean)
+      .join(' ');
+    if (!line) continue;
+    if (!title) {
+      title = line;
+    } else if (!subtitle && normExact_(line).indexOf('como usar') === -1) {
+      subtitle = line;
+    }
+  }
+
+  // 1. Detectar linha de títulos das seções de KPIs (ex: EVOLUÇÃO CORPORAL | METAS NUTRICIONAIS / DIA | CONSISTÊNCIA & ADERÊNCIA)
+  var sections = [];
+  var sectionHeaderRow = -1;
+  var sectionAnchors = []; // [{ title, labelCol }]
+  var routineStartRow = -1;
+  var criteriaStartRow = -1;
+
+  for (var r2 = 0; r2 < values.length; r2++) {
+    var rowText = values[r2]
+      .map(function (c) {
+        return String(c || '').trim();
+      })
+      .join(' ');
+    var rowNorm = normExact_(rowText);
+    if (rowNorm.indexOf('rotina semanal') !== -1 && routineStartRow === -1) {
+      routineStartRow = r2;
+    }
+    if (rowNorm.indexOf('criterios objetivos') !== -1 && criteriaStartRow === -1) {
+      criteriaStartRow = r2;
+    }
+  }
+
+  var kpiSearchLimit = routineStartRow !== -1 ? routineStartRow : values.length;
+  for (var r3 = 0; r3 < kpiSearchLimit; r3++) {
+    var candidates = [];
+    for (var c3 = 0; c3 < values[r3].length; c3++) {
+      var cell3 = String(values[r3][c3] || '').trim();
+      if (!cell3) continue;
+      if (cell3 === cell3.toUpperCase() && /[A-Z]/.test(cell3)) {
+        candidates.push({ title: cell3, labelCol: c3 });
+      }
+    }
+    if (candidates.length >= 2) {
+      sectionHeaderRow = r3;
+      sectionAnchors = candidates;
+      break;
+    }
+  }
+
+  if (sectionHeaderRow !== -1) {
+    for (var s = 0; s < sectionAnchors.length; s++) {
+      var anchor = sectionAnchors[s];
+      var items = [];
+      for (var r4 = sectionHeaderRow + 1; r4 < kpiSearchLimit; r4++) {
+        var lbl = String(values[r4][anchor.labelCol] || '').trim();
+        var val = String(values[r4][anchor.labelCol + 1] || '').trim();
+        if (!lbl && !val) continue;
+        if (lbl) {
+          items.push({ label: lbl, value: val || '—' });
+        }
+      }
+      if (items.length > 0) {
+        sections.push({ title: anchor.title, items: items });
+      }
+    }
+  }
+
+  // 2. Ler tabela ROTINA SEMANAL INTEGRADA
+  var weeklyRoutine = [];
+  if (routineStartRow !== -1) {
+    var routineHeaderRow = -1;
+    var routineHeaders = [];
+    var colDay = -1;
+    var colWorkout = -1;
+    var colTime = -1;
+    var colPre = -1;
+    var colNotes = -1;
+    var extraCols = [];
+
+    var routineLimit = criteriaStartRow !== -1 ? criteriaStartRow : values.length;
+    for (var rr = routineStartRow + 1; rr < routineLimit; rr++) {
+      for (var cc = 0; cc < values[rr].length; cc++) {
+        if (normExact_(values[rr][cc]).indexOf('dia da semana') !== -1) {
+          routineHeaderRow = rr;
+          routineHeaders = values[rr].map(function (h) {
+            return String(h || '').trim();
+          });
+          break;
+        }
+      }
+      if (routineHeaderRow !== -1) break;
+    }
+
+    if (routineHeaderRow !== -1) {
+      for (var hc = 0; hc < routineHeaders.length; hc++) {
+        var hRaw = routineHeaders[hc];
+        if (!hRaw) continue;
+        var hNorm = normExact_(hRaw);
+        if (hNorm.indexOf('dia da semana') !== -1) colDay = hc;
+        else if (hNorm.indexOf('treino') !== -1) colWorkout = hc;
+        else if (hNorm.indexOf('horario') !== -1) colTime = hc;
+        else if (hNorm.indexOf('pre-treino') !== -1 || hNorm.indexOf('cafe da tarde') !== -1) {
+          colPre = hc;
+        } else if (hNorm.indexOf('foco') !== -1 || hNorm.indexOf('observa') !== -1) {
+          colNotes = hc;
+        } else {
+          extraCols.push({ idx: hc, label: hRaw });
+        }
+      }
+
+      for (var r5 = routineHeaderRow + 1; r5 < routineLimit; r5++) {
+        var dayVal = colDay !== -1 ? String(values[r5][colDay] || '').trim() : '';
+        var workoutVal =
+          colWorkout !== -1 ? String(values[r5][colWorkout] || '').trim() : '';
+        if (!dayVal || !workoutVal) continue;
+
+        var dayObj = {
+          day: dayVal,
+          workout: workoutVal,
+          suggestedTime:
+            colTime !== -1 ? String(values[r5][colTime] || '').trim() || undefined : undefined,
+          preWorkoutMeal:
+            colPre !== -1 ? String(values[r5][colPre] || '').trim() || undefined : undefined,
+          notes:
+            colNotes !== -1 ? String(values[r5][colNotes] || '').trim() || undefined : undefined,
+        };
+
+        var extraFields = {};
+        for (var ec = 0; ec < extraCols.length; ec++) {
+          var exInfo = extraCols[ec];
+          var exVal = String(values[r5][exInfo.idx] || '').trim();
+          if (exVal) extraFields[exInfo.label] = exVal;
+        }
+        if (Object.keys(extraFields).length > 0) {
+          dayObj.extraFields = extraFields;
+        }
+        weeklyRoutine.push(dayObj);
+      }
+    }
+  }
+
+  // 3. Ler CRITÉRIOS OBJETIVOS DE REAVALIAÇÃO & SEGURANÇA
+  var criteria = [];
+  if (criteriaStartRow !== -1) {
+    for (var r6 = criteriaStartRow + 1; r6 < values.length; r6++) {
+      var nonEmpty = [];
+      for (var c6 = 0; c6 < values[r6].length; c6++) {
+        var cell6 = String(values[r6][c6] || '').trim();
+        if (cell6) nonEmpty.push(cell6);
+      }
+      if (nonEmpty.length >= 2) {
+        criteria.push({
+          label: nonEmpty[0],
+          description: nonEmpty.slice(1).join(' '),
+        });
+      }
+    }
+  }
+
+  if (sections.length === 0 && weeklyRoutine.length === 0 && criteria.length === 0) {
+    return null;
+  }
+
+  return {
+    title: title || undefined,
+    subtitle: subtitle || undefined,
+    currentWeek: weekContext.currentWeek,
+    currentPhase: weekContext.currentPhase,
+    cycleStartDate: weekContext.cycleStartDate,
+    sections: sections,
+    weeklyRoutine: weeklyRoutine,
+    criteria: criteria,
+  };
 }

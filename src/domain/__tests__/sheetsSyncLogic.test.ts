@@ -354,4 +354,72 @@ describe('sheetsSyncLogic', () => {
       },
     ]);
   });
+
+  it('validates and reconciles controlPanel snapshot from Resumo & Metas', () => {
+    const validated = validateSheetsPlanPayload({
+      ok: true,
+      version: 1,
+      fetchedAt: '2027-01-04T10:00:00.000Z',
+      currentWeek: 1,
+      currentPhase: 'Adaptação',
+      cycleStartDate: '2027-01-04',
+      workouts: [],
+      mealTemplates: [],
+      controlPanel: {
+        title: 'PAINEL DE CONTROLE — AELTON',
+        subtitle: 'Objetivo: Físico atlético e definido',
+        sections: [
+          {
+            title: 'EVOLUÇÃO CORPORAL',
+            items: [
+              { label: 'Peso Inicial (medido)', value: '77,2 kg' },
+              { label: 'Meta Calórica (Fase 1)', value: '2.050 kcal' },
+            ],
+          },
+        ],
+        weeklyRoutine: [
+          {
+            day: 'Terça-feira (flex.)',
+            workout: 'Lower A — Quadríceps + Core',
+            suggestedTime: '17:30–18:45',
+            preWorkoutMeal: '16:45 (pré-treino)',
+            notes: 'Aquecimento de quadril obrigatório.',
+            extraFields: { 'Cardio Extra': '15 min' },
+          },
+        ],
+        criteria: [
+          {
+            label: 'Ritmo ideal de perda',
+            description: 'Média semanal caindo 0,3 a 0,7 kg/sem.',
+          },
+        ],
+      },
+    });
+
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+
+    const result = reconcilePlanWithLocalData(
+      validated.plan,
+      {
+        exercises: [],
+        workoutTemplates: [],
+        sessions: [],
+        setLogs: [],
+        dietGoals: null,
+        mealTemplates: [],
+      },
+      '2027-01-04T12:00:00.000Z',
+    );
+
+    expect(result.controlPanel).not.toBeNull();
+    expect(result.controlPanel?.currentWeek).toBe(1);
+    expect(result.controlPanel?.currentPhase).toBe('Adaptação');
+    expect(result.controlPanel?.sections).toHaveLength(1);
+    expect(result.controlPanel?.weeklyRoutine[0].extraFields).toEqual({
+      'Cardio Extra': '15 min',
+    });
+    expect(result.controlPanel?.criteria).toHaveLength(1);
+    expect(result.extraFieldKeys).toEqual(['Cardio Extra']);
+  });
 });

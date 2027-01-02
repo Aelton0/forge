@@ -1,10 +1,11 @@
 import {
+  NavChartIcon,
   NavDietIcon,
   NavDumbbellIcon,
   NavSettingsIcon,
 } from './ForgeIcons';
 
-export type AppModule = 'workouts' | 'diet' | 'settings';
+export type AppModule = 'panel' | 'workouts' | 'diet' | 'settings';
 
 interface BottomNavProps {
   activeModule: AppModule;
@@ -16,6 +17,7 @@ const MODULES: ReadonlyArray<{
   label: string;
   Icon: typeof NavDumbbellIcon;
 }> = [
+  { id: 'panel', label: 'Painel', Icon: NavChartIcon },
   { id: 'workouts', label: 'Treino', Icon: NavDumbbellIcon },
   { id: 'diet', label: 'Dieta', Icon: NavDietIcon },
   { id: 'settings', label: 'Ajustes', Icon: NavSettingsIcon },
@@ -27,7 +29,7 @@ export function BottomNav({ activeModule, onSelectModule }: BottomNavProps) {
       aria-label="Navegação principal"
       className="frosted-nav fixed right-0 bottom-0 left-0 z-20 mx-auto max-w-[430px] px-3 pt-2.5 pb-[max(18px,env(safe-area-inset-bottom))]"
     >
-      <div className="grid grid-cols-3">
+      <div className="grid grid-cols-4">
         {MODULES.map(({ id, label, Icon }) => {
           const active = activeModule === id;
           return (
